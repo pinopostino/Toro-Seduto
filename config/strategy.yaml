@@ -1,0 +1,22 @@
+# Edge registry v0 — candidate, NOT live until it passes knowledge/RULES.md §Validation
+edges:
+  - id: TSMOM_VT_v0
+    status: research            # research | paper | live | retired
+    universe: [BTC/USDT, ETH/USDT, SOL/USDT, BNB/USDT, XRP/USDT]  # re-ranked monthly by 30d volume, stables excluded
+    timeframe: 4h               # decisions on bar close only
+    signal:
+      type: multi_horizon_trend
+      lookbacks_days: [20, 60, 120]   # sign of return, equal-weight vote
+      regime_filter: close > sma_200d (longs) | close < sma_200d (shorts, perps only, size 0.5x)
+      entry_trigger: donchian_breakout_20d_confirmed_on_close
+    sizing: volatility_target       # inverse ATR/realized vol, capped by risk.yaml
+    exits:
+      initial_stop: 2.5 * ATR(14, 1d)
+      trailing: chandelier 3 * ATR
+      time_stop_bars: 120
+      signal_flip: true
+    costs_model: {taker_bps: 5, maker_bps: 2, slippage_bps_base: 3, funding: historical}
+backlog:   # research next, only after TSMOM_VT is live or rejected
+  - FUNDING_CARRY      # perp funding-rate carry, delta-neutral
+  - XS_MOM             # cross-sectional crypto momentum (weaker evidence)
+  - PAIRS_COINT        # cointegration pairs

@@ -1,0 +1,14 @@
+.env
+*.key
+secrets/
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/raw/
+data/cache/
+*.parquet
+*.db
+logs/
+.ipynb_checkpoints/
+.DS_Store

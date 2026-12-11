@@ -12,3 +12,4 @@ data/cache/
 logs/
 .ipynb_checkpoints/
 .DS_Store
+reports/

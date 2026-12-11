@@ -7,7 +7,7 @@
 ![Mode](https://img.shields.io/badge/mode-paper%20%2F%20shadow-555)
 ![Cost](https://img.shields.io/badge/running%20cost-zero-555)
 
-[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [MetaTrader 5](docs/MT5_INTEGRATION.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
+[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [MetaTrader 5](docs/MT5_INTEGRATION.md) · [Setup MT5](docs/SETUP_MT5.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
 
 ---
 
@@ -93,6 +93,7 @@ docs/
   DATA_SOURCES.md       fonti dati gratuite e loro utilizzo
   research/LIBRARY.md   93 paper e libri gratuiti, ciascuno collegato all'agente che lo usa
 scripts/check_repo.py   verifica di integrità eseguita in CI
+scripts/mt5_check.py    diagnostica MT5 in sola lettura (docs/SETUP_MT5.md)
 PLAN.md                 MVP, valutazione degli agenti, roadmap 30/60/90 giorni
 ```
 

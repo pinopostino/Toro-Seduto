@@ -29,7 +29,7 @@ pipeline:                 # stages run in order; agents inside a stage run in pa
       MACRO: tier1_event_in_hold_window
       ONCHAIN: symbol in [BTC, ETH] or depeg_alert
       SOCIAL: attention_z > 2
-      MICRO: size_pct_adv > 0.2 or weekend or spread_bps > 5
+      MICRO: spread_ratio > 1.5 or session_closing_soon or tier1_event_window
   - stage: adversarial
     agents: [RED_TEAM]
   - stage: audit

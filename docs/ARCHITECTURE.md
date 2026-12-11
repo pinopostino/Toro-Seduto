@@ -24,14 +24,14 @@ Lo adattiamo a un dominio in cui un errore costa soldi, non un falso positivo.
 
 | Livello | Responsabilità | Tecnologia (costo zero) |
 |---|---|---|
-| Ingestione | Scarica da fonti gratuite, salva il testo originale con hash SHA-256 | `ccxt`, RSS, API pubbliche ([DATA_SOURCES.md](DATA_SOURCES.md)) |
+| Ingestione | Scarica da fonti gratuite, salva il testo originale con hash SHA-256 | Terminale MT5 (pacchetto `MetaTrader5`), `ccxt`, RSS, API pubbliche ([DATA_SOURCES.md](DATA_SOURCES.md)) |
 | Normalizzazione | Sanitizzazione Unicode/HTML, dedup, timestamp UTC, tier della fonte, entity linking deterministico | Python |
 | Storage | Raw store, knowledge graph bitemporale, memoria episodica, trial log | DuckDB ([KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md), `kg/schema.sql`) |
 | Retrieval | Lookup esatto, grafo, full-text, vettoriale; sempre filtrato per `asof` | DuckDB FTS + HNSW, embedding locali |
 | Motore quant | Segnali, size e stop dalle strategie validate | Python, deterministico |
 | Agenti | Analisi specialistica con tool dedicati; output JSON validato | Ollama (modelli open locali), pydantic |
 | Rischio | Gate in codice prima e dopo gli agenti + agente RISK con veto | Python + LLM |
-| Esecuzione | Ordini, stop, cancellazioni; unico componente con chiavi API | `ccxt`, testnet |
+| Esecuzione | Conversione rischio → lotti, `order_check`, ordini con stop lato server; unico componente con la password di trading | MT5 Adapter, conto demo MetaTrader 5 ([MT5_INTEGRATION.md](MT5_INTEGRATION.md)) |
 
 Il knowledge graph è il punto di incontro tra conoscenza e decisioni: gli agenti lo interrogano tramite tool deterministici (mai accesso diretto a internet), e ogni decisione vi rientra come episodio collegato agli eventi noti in quel momento.
 
@@ -156,7 +156,7 @@ sequenceDiagram
   participant AU as AUDITOR
   participant RK as PORTFOLIO + RISK
   participant C as CAPO
-  participant EX as EXECUTION → Executor
+  participant EX as EXECUTION → MT5 Adapter
   ENG->>GATE: segnale (chiusura barra 4h)
   GATE-->>ENG: pre-check risk.yaml (fallisce → stop)
   GATE->>G: apre il dossier + evidenze con hash
@@ -169,7 +169,7 @@ sequenceDiagram
   C->>GATE: decisione + size finale
   GATE-->>C: post-check risk.yaml
   C->>EX: piano ordini
-  EX-->>ENG: fill → JOURNAL
+  EX-->>ENG: deal MT5 → JOURNAL
 ```
 
 **Trigger del ciclo** (event-driven, come il planner di ARTEX):
@@ -206,6 +206,6 @@ sequenceDiagram
 ---
 
 ## 8. Stack previsto
-Python 3.12, `ccxt` (dati pubblici e testnet), `polars`, backtester event-driven proprio, `pydantic` (validazione degli output degli agenti), DuckDB (knowledge graph, memoria episodica, trial log), Ollama con modelli open in locale, sentence-transformers e FinBERT in locale, Docker per isolare esecutore e agenti. Nessun servizio a pagamento.
+Python 3.12 su Windows, MetaTrader 5 (pacchetto `MetaTrader5` per dati ed esecuzione, MQL5 per l'Expert Advisor di parità e l'export del calendario), `ccxt` (solo dati di contesto crypto), `polars`, backtester event-driven proprio, `pydantic` (validazione degli output degli agenti), DuckDB (knowledge graph, memoria episodica, trial log), Ollama con modelli open in locale, sentence-transformers e FinBERT in locale, Docker per isolare esecutore e agenti. Nessun servizio a pagamento.
 
 Nell'MVP sono attivi come LLM solo NEWS, DERIV e RISK; CAPO, AUDITOR, DATA_QA e SENTINEL sono implementati come regole in codice. Vedi [PLAN.md](../PLAN.md).

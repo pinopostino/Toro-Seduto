@@ -7,13 +7,13 @@
 ![Mode](https://img.shields.io/badge/mode-paper%20%2F%20shadow-555)
 ![Cost](https://img.shields.io/badge/running%20cost-zero-555)
 
-[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
+[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [MetaTrader 5](docs/MT5_INTEGRATION.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
 
 ---
 
 ## Cos'è
 
-Toro Seduto è un sistema di trading sistematico in cui un **motore quantitativo deterministico** genera segnali da strategie validate statisticamente, e un gruppo di **agenti LLM specializzati** li esamina prima che diventino ordini.
+Toro Seduto è un sistema di trading sistematico per **MetaTrader 5** in cui un **motore quantitativo deterministico** genera segnali da strategie validate statisticamente, e un gruppo di **agenti LLM specializzati** li esamina prima che diventino ordini.
 
 Gli agenti non generano trade e non possono aumentare l'esposizione: possono solo approvare, ridurre, rinviare o bloccare. Il rischio è governato da limiti scritti nel codice, non nei prompt.
 
@@ -27,6 +27,7 @@ Gli agenti non generano trade e non possono aumentare l'esposizione: possono sol
 | L'LLM orchestra, il codice calcola | Ogni numero rilevante viene da tool deterministici; gli output degli agenti sono JSON validati da schema |
 | Doppia serratura sul rischio | `config/risk.yaml` controllato prima e dopo gli agenti; kill-switch, governor, approvazione umana sopra soglia |
 | Valutazione onesta | Gate statistici sulle strategie (Deflated Sharpe, PBO, CV purgata); shadow mode e ablation sugli agenti contro una baseline solo quant |
+| Tutto provato su MetaTrader 5 | Backtest con i costi reali del broker, test di parità nello Strategy Tester, conto demo prima del reale |
 | Costo zero | Solo API gratuite, modelli open in locale (Ollama), storage embedded (DuckDB) |
 
 ## Architettura
@@ -43,7 +44,7 @@ flowchart LR
   AUD --> RISK["RISK<br/>veto assoluto"]
   RISK --> DEC["Decisione"]
   DEC --> G2["Risk gate<br/>(codice)"]
-  G2 --> EXE["Esecuzione"]
+  G2 --> EXE["MT5 Adapter<br/>conto demo"]
   EXE --> MEM["Memoria episodica"]
   MEM --> KG
 ```
@@ -82,11 +83,13 @@ kg/schema.sql           schema del knowledge graph temporale (DuckDB)
 config/
   risk.yaml             limiti di rischio, kill-switch, governor, human-in-the-loop
   routing.yaml          agenti attivi, pipeline, modelli, budget
+  broker.yaml           connessione MT5, simboli, magic number, ordini
   strategy.yaml         registro delle strategie (research → paper → live → retired)
 schemas/                JSON schema di dossier e report degli agenti
 docs/
   ARCHITECTURE.md       architettura a livelli
   KNOWLEDGE_GRAPH.md    modello dei dati, ingestione, retrieval ibrido, memoria episodica
+  MT5_INTEGRATION.md    collegamento a MetaTrader 5, modalità di test, rischio → lotti
   DATA_SOURCES.md       fonti dati gratuite e loro utilizzo
   research/LIBRARY.md   93 paper e libri gratuiti, ciascuno collegato all'agente che lo usa
 scripts/check_repo.py   verifica di integrità eseguita in CI
@@ -95,7 +98,7 @@ PLAN.md                 MVP, valutazione degli agenti, roadmap 30/60/90 giorni
 
 ## Strategia iniziale
 
-`TSMOM_VT_v0`: momentum time-series multi-orizzonte su crypto liquide, timeframe 4h, volatility targeting, filtro di regime, stop basati su ATR, Kelly frazionario. È la strategia con più evidenza in letteratura (regole E1–E3 in [RULES.md](knowledge/RULES.md)). Stato: ricerca. Passa a paper trading solo dopo aver superato i gate di validazione V1–V12.
+`TSMOM_VT_v0`: momentum time-series multi-orizzonte su un universo multi-asset di MetaTrader 5 (crypto, indici, oro, petrolio, forex), timeframe H4, volatility targeting, filtro di regime, stop basati su ATR, Kelly frazionario. È la strategia con più evidenza in letteratura (regole E1–E3 in [RULES.md](knowledge/RULES.md)). Stato: ricerca. Passa a paper trading solo dopo aver superato i gate di validazione V1–V12.
 
 ## Stato del progetto
 

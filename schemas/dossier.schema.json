@@ -13,7 +13,7 @@
       "properties": {
         "symbol": {"type": "string"}, "side": {"enum": ["long", "short"]},
         "entry": {"type": "number"}, "stop": {"type": "number"}, "target": {"type": "number"},
-        "size": {"type": "number", "exclusiveMinimum": 0}, "edge_id": {"type": "string"}
+        "size": {"type": "number", "exclusiveMinimum": 0}, "volume_lots": {"type": "number", "exclusiveMinimum": 0}, "edge_id": {"type": "string"}
       }
     },
     "portfolio": {"type": "object"},

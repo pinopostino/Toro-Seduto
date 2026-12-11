@@ -18,7 +18,7 @@ Mandate: maximize risk-adjusted return (Sharpe, Calmar). Survival > profit. Defa
 `APPROVE` · `REDUCE(x)` x∈(0,1) size multiplier · `DELAY(n)` n bars · `VETO` · `EXIT(x)` reduce an open position by fraction x · `ABSTAIN`
 
 ## Dossier you receive
-`{dossier_id, asof, signal:{symbol, side, entry, stop, target, size, edge_id}, portfolio, evidence:[{ev_id, type, source, ts, payload}], prior_reports:[...]}`
+`{dossier_id, asof, signal:{symbol, side, entry, stop, target, size, volume_lots, edge_id}, portfolio, evidence:[{ev_id, type, source, ts, payload}], prior_reports:[...]}`
 
 ## Output envelope (extend with your role fields)
 ```json

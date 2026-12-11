@@ -4,11 +4,17 @@ Vincolo di progetto: **costo zero**. Ogni fonte qui sotto è gratuita alla data 
 
 Ultima revisione: 2026-12-11.
 
-## Dati di mercato
+## Piattaforma di trading
 | Fonte | Cosa fornisce | Chiave | Agente / modulo | Note |
 |---|---|---|---|---|
-| API pubbliche degli exchange via `ccxt` (Binance, Bybit, OKX) | OHLCV, order book, trade, funding rate, open interest | No per i dati pubblici | ENGINE, DERIV, MICRO, DATA_QA | Rate limit per exchange; usare due venue per i controlli incrociati |
-| Testnet degli exchange (es. Binance Testnet) | Paper trading con ordini reali simulati | Sì, gratuita | EXECUTION | Nessun capitale reale |
+| **MetaTrader 5 + conto demo** (pacchetto Python `MetaTrader5`) | Barre e tick con spread reale del broker, specifiche dei simboli, swap, conto, posizioni, storico dei deal, esecuzione | Login demo gratuito | ENGINE, EXECUTION, RISK, MICRO, DATA_QA | Solo Windows; il terminale deve essere aperto. Dettagli in [MT5_INTEGRATION.md](MT5_INTEGRATION.md) |
+| Calendario economico MT5 (script MQL5 → CSV) | Eventi macro con previsione, precedente, effettivo | No | MACRO, knowledge graph | Non disponibile nello Strategy Tester: si esporta dal terminale live |
+
+## Dati di mercato di contesto
+| Fonte | Cosa fornisce | Chiave | Agente / modulo | Note |
+|---|---|---|---|---|
+| CFTC Commitments of Traders | Posizionamento netto settimanale su futures (valute, indici, oro, petrolio, bitcoin) | No | DERIV (per i simboli non crypto) | Pubblicato il venerdì con dati del martedì: usare la data di pubblicazione come `recorded_at` |
+| API pubbliche degli exchange via `ccxt` (Binance, Bybit, OKX) | Funding rate, open interest, order book delle crypto | No per i dati pubblici | DERIV, DATA_QA (seconda fonte di prezzo per i CFD crypto) | Solo contesto: l'esecuzione avviene su MT5 |
 | Deribit API pubblica | Volatilità implicita (DVOL), skew delle opzioni | No | DERIV | |
 | CoinGecko (piano Demo gratuito) | Capitalizzazioni, universo, metadati degli asset | Sì, gratuita | Universo, KG (entità) | Limiti mensili di chiamate |
 

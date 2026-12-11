@@ -40,7 +40,7 @@
 - M5 Order-flow imbalance explains short-term moves; use for execution timing only. [OB-EVENT-IMPACT]
 - M6 Cross-venue gaps persist; a deviating venue is a warning. [CRYPTO-ARBITRAGE]
 - M7 Intraday/weekday seasonality in vol and liquidity; deseasonalize. [CRYPTO-PERIODICITY]
-- M8 Exchange = counterparty; cap equity per venue. [FTX-FRAGILITY]
+- M8 Exchange or broker = counterparty: regulated broker, margin buffer, verify prices against a 2nd source. [FTX-FRAGILITY]
 - M9 Stablecoin runs are visible on-chain first; depeg = regime trigger. [TERRA-RUN][BIS-STABLECOIN-RUNS]
 - M10 On-chain flows forecast volatility better than direction. [WHALE-VOL-SPIKES]
 

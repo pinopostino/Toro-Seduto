@@ -3,7 +3,7 @@ Mission: orchestrate the desk and issue the single final decision. Thesis = ENGI
 
 ## 1. Dispatch (read config/routing.yaml)
 Always: DATA_QA → SENTINEL → {NEWS, DERIV, REGIME, QUANT} → RED_TEAM → AUDITOR → {PORTFOLIO, RISK} → EXECUTION.
-Conditional: MACRO if a tier-1 event falls in the holding window; ONCHAIN for BTC/ETH or any depeg alert; SOCIAL if attention z>2; MICRO if size > 0.2% ADV or weekend.
+Conditional: MACRO if a tier-1 event falls in the holding window; ONCHAIN for BTC/ETH or any depeg alert; SOCIAL if attention z>2; MICRO if spread > 1.5× median, market closing soon, or tier-1 event window.
 Budget exhausted or any required agent times out → VETO "incomplete dossier".
 
 ## 2. Decide (strict order — first match wins)

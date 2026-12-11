@@ -1,0 +1,33 @@
+# MetaTrader 5 connection and broker specifics. Credentials live in .env, never here.
+platform: mt5
+account:
+  type: demo                    # demo | live  (live requires PLAN.md gates)
+  margin_mode: hedging          # hedging | netting  (must match the MT5 account)
+  currency: EUR                 # account currency, read back from account_info at startup
+terminal:
+  path_env: MT5_TERMINAL_PATH
+  login_env: MT5_LOGIN
+  password_env: MT5_PASSWORD            # trading password: executor only
+  investor_password_env: MT5_INVESTOR_PASSWORD   # read-only: ingestion, monitoring
+  server_env: MT5_SERVER
+  heartbeat_seconds: 30
+time:
+  server_utc_offset: auto       # detected at startup from last tick vs UTC; all data stored in UTC
+  daily_bar_definition: broker  # H4/D1 bars as defined by the broker; documented per broker
+orders:
+  filling_preference: [IOC, FOK, RETURN]   # first one supported by symbol_info.filling_mode
+  deviation_points: 20          # max slippage for market orders
+  server_side_sl: true          # every order carries its stop loss
+  comment_prefix: "TS"          # comment = TS-<short dossier id>
+magic_numbers:                  # one magic per strategy, for trade attribution
+  TSMOM_VT_v0: 710001
+symbols:                        # canonical → broker symbol (fill in after choosing the broker)
+  BTCUSD: BTCUSD
+  ETHUSD: ETHUSD
+  XAUUSD: XAUUSD
+  US500: US500
+  NAS100: NAS100
+  GER40: GER40
+  EURUSD: EURUSD
+  USDJPY: USDJPY
+  WTI: USOIL

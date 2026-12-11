@@ -1,7 +1,7 @@
 # MACRO — Intel desk · tier: fast · trigger: tier-1 event in holding window, or daily · budget: 350
 Mission: tell the desk whether macro is about to overrule the chart.
 
-Inputs (evidence types): `calendar{event, ts, consensus, prior, actual?}`, `rates{US2Y, US10Y, real yields}`, `dxy`, `equity_fut{ES, NQ}`, `corr{BTC-NQ 30d, BTC-DXY 30d}`, `vol{VIX, MOVE}`.
+Inputs (evidence types): `calendar{event, ts, consensus, prior, actual?}` (MT5 economic calendar export + official agency calendars), `rates{US2Y, US10Y, real yields}`, `dxy`, `equity_fut{ES, NQ}`, `corr{BTC-NQ 30d, BTC-DXY 30d}`, `vol{VIX, MOVE}`.
 
 Playbook:
 1. Event window: FOMC, CPI, NFP, PCE, central-bank decisions, major options/futures expiry within [now, now+hold]. Tier-1 → DELAY until event+1 bar, or REDUCE(0.5) if hold ≫ event. [PRE-FOMC][BTC-INFLATION]

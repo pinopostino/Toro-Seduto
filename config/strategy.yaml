@@ -1,23 +1,36 @@
-# Edge registry v0 — candidate, NOT live until it passes knowledge/RULES.md §Validation
+# Strategy registry v1 (MetaTrader 5) — candidate, NOT live until it passes knowledge/RULES.md §Validation
+universes:                      # symbols must exist at the chosen broker (config/broker.yaml)
+  crypto_cfd: [BTCUSD, ETHUSD]
+  multi_asset: [BTCUSD, ETHUSD, XAUUSD, US500, NAS100, GER40, EURUSD, USDJPY, WTI]  # trend evidence is strongest multi-asset [TSMOM][CENTURY]
+active_universe: multi_asset    # TO CONFIRM with the team
+
 edges:
   - id: TSMOM_VT_v0
     status: research            # research | paper | live | retired
-    universe: [BTC/USDT, ETH/USDT, SOL/USDT, BNB/USDT, XRP/USDT]  # re-ranked monthly by 30d volume, stables excluded
-    timeframe: 4h               # decisions on bar close only
-    allowed_regimes: [trend_up, trend_down]   # REGIME vetoes outside these
+    universe: active_universe
+    timeframe: H4               # MT5 timeframe; decisions on bar close only
+    allowed_regimes: [trend_up, trend_down]
     signal:
       type: multi_horizon_trend
       lookbacks_days: [20, 60, 120]   # sign of return, equal-weight vote
-      regime_filter: close > sma_200d (longs) | close < sma_200d (shorts, perps only, size 0.5x)
+      regime_filter: close > sma_200d (longs) | close < sma_200d (shorts, size 0.5x)
       entry_trigger: donchian_breakout_20d_confirmed_on_close
-    sizing: volatility_target       # inverse ATR/realized vol, capped by risk.yaml
+    sizing: volatility_target       # inverse ATR/realized vol, capped by risk.yaml, converted to lots (docs/MT5_INTEGRATION.md §3)
     exits:
-      initial_stop: 2.5 * ATR(14, 1d)
+      initial_stop: 2.5 * ATR(14, D1)   # server-side SL
       trailing: chandelier 3 * ATR
       time_stop_bars: 120
       signal_flip: true
-    costs_model: {taker_bps: 5, maker_bps: 2, slippage_bps_base: 3, funding: historical}
-backlog:   # research next, only after TSMOM_VT is live or rejected
-  - FUNDING_CARRY      # perp funding-rate carry, delta-neutral
-  - XS_MOM             # cross-sectional crypto momentum (weaker evidence)
-  - PAIRS_COINT        # cointegration pairs
+    costs_model:                    # all from the SAME broker used for demo/live
+      spread: historical_by_hour    # from copy_rates_range spread field / ticks
+      commission: per_lot_from_broker
+      swap: symbol_info (triple day included)
+      slippage_points: deviation_points / 2
+    validation:
+      research: python_backtester   # mode 1
+      parity: mt5_strategy_tester_real_ticks   # mode 2, EA port in mql5/
+      forward: mt5_demo_shadow      # mode 3
+backlog:
+  - CARRY_FX           # interest-rate carry on FX via swap differential
+  - XS_MOM             # cross-sectional momentum across the universe
+  - PAIRS_COINT        # cointegration pairs (e.g. indices)

@@ -1,90 +1,110 @@
-<div align="center">
+# Toro Seduto
 
-# 🐂 Toro Seduto
-
-**Trading autonomo che tiene le ricevute.**
-
-Desk multi-agente: un motore quantitativo propone, 19 agenti specializzati esaminano, il codice protegge il capitale.
-Entra raramente. Entra bene. Sopravvive sempre.
+**Desk di trading multi-agente in cui ogni decisione conserva le sue prove.**
 
 [![CI](https://github.com/pinopostino/Toro-Seduto/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pinopostino/Toro-Seduto/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/fase-0%20fondamenta-8a6d3b)
-![Mode](https://img.shields.io/badge/mode-paper-2f6f4e)
-![Agents](https://img.shields.io/badge/agenti-19-5b4b8a)
-![Sources](https://img.shields.io/badge/fonti-90%2B-3b6e8a)
+![Phase](https://img.shields.io/badge/phase-MVP%20design-555)
+![Mode](https://img.shields.io/badge/mode-paper%20%2F%20shadow-555)
+![Cost](https://img.shields.io/badge/running%20cost-zero-555)
 
-[Architettura](docs/ARCHITECTURE.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [Libreria](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
-
-</div>
+[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
 
 ---
 
-Toro Seduto non è un chatbot che indovina il prezzo. È un desk di trading sistematico organizzato come un fondo:
+## Cos'è
 
-- **Il motore propone, gli agenti filtrano.** Un motore deterministico genera segnali solo da edge validati statisticamente. Gli agenti LLM possono approvare, ridurre, rinviare o bloccare un trade. Non possono crearne uno né aumentare la size.
-- **Ricevute per ogni decisione.** Ogni affermazione di un agente cita un'evidenza con hash e timestamp. L'AUDITOR scarta tutto ciò che non ha prove. Ogni decisione si può rieseguire identica.
-- **Autonomia con freni.** Limiti di rischio nel codice (non nei prompt), kill-switch, governor contro l'overtrading, budget per dossier, approvazione umana sopra una soglia di rischio.
-- **Statistica onesta.** Deflated Sharpe, probabilità di overfitting del backtest, CV purgata, trial log obbligatorio, costi reali. Lo strato LLM si valida solo in avanti, perché un LLM ricorda il passato.
-- **Sicuro per costruzione.** Gli LLM non hanno chiavi né accesso a internet. Il testo esterno è sempre trattato come dato non fidato e un agente dedicato (SENTINEL) caccia prompt injection e news false.
+Toro Seduto è un sistema di trading sistematico in cui un **motore quantitativo deterministico** genera segnali da strategie validate statisticamente, e un gruppo di **agenti LLM specializzati** li esamina prima che diventino ordini.
 
-## Il desk
+Gli agenti non generano trade e non possono aumentare l'esposizione: possono solo approvare, ridurre, rinviare o bloccare. Il rischio è governato da limiti scritti nel codice, non nei prompt.
 
-| Desk | Agenti |
+## Principi di progettazione
+
+| Principio | Implementazione |
 |---|---|
-| 🎖️ Command | **CAPO**: orchestra e decide |
-| 🛡️ Security | **SENTINEL**: injection, spoofing, integrità degli agenti |
-| 📐 Quant | **DATA_QA** · **QUANT** · **STAT_VALIDATOR** |
-| 📡 Intel | **MACRO** · **NEWS** · **SOCIAL** · **ONCHAIN** · **DERIV** |
-| 🌡️ Market | **REGIME** · **MICRO** |
-| ⚔️ Adversarial | **RED_TEAM** (pre-mortem) · **AUDITOR** (triage delle prove) |
-| 🧱 Risk | **RISK** (veto assoluto) · **PORTFOLIO** |
-| ⚡ Execution | **EXECUTION** |
-| 🧠 Memory | **JOURNAL** · **RESEARCHER** |
+| Il motore propone, gli agenti filtrano | Autorità asimmetrica: solo il motore crea rischio; gli agenti possono solo ridurlo (`agents/CORE.md`) |
+| Ogni affermazione ha una prova | Ogni claim cita un'evidenza con hash e timestamp; le affermazioni senza prova vengono scartate (AUDITOR) |
+| Conoscenza curata, non "tutto internet" | Knowledge graph temporale con provenienza, affidabilità della fonte e query point-in-time |
+| L'LLM orchestra, il codice calcola | Ogni numero rilevante viene da tool deterministici; gli output degli agenti sono JSON validati da schema |
+| Doppia serratura sul rischio | `config/risk.yaml` controllato prima e dopo gli agenti; kill-switch, governor, approvazione umana sopra soglia |
+| Valutazione onesta | Gate statistici sulle strategie (Deflated Sharpe, PBO, CV purgata); shadow mode e ablation sugli agenti contro una baseline solo quant |
+| Costo zero | Solo API gratuite, modelli open in locale (Ollama), storage embedded (DuckDB) |
+
+## Architettura
 
 ```mermaid
 flowchart LR
-  ENG["⚙️ ENGINE<br/>segnale validato"] --> GATE1["🔒 risk.yaml<br/>pre-check"]
-  GATE1 --> G["DATA_QA<br/>SENTINEL"]
-  G --> I["Intel · Market · Quant<br/>(in parallelo)"]
-  I --> RT["RED_TEAM"]
-  RT --> AU["AUDITOR"]
-  AU --> RK["PORTFOLIO<br/>RISK"]
-  RK --> C["CAPO"]
-  C --> GATE2["🔒 risk.yaml<br/>post-check"]
-  GATE2 --> EX["EXECUTION<br/>→ exchange"]
-  EX --> J["JOURNAL<br/>memoria"]
+  SRC["Fonti gratuite<br/>mercato · macro · news · on-chain"] --> ING["Ingestione<br/>sanitizzazione · dedup · hash"]
+  ING --> KG["Knowledge Graph<br/>temporale"]
+  SRC --> ENG["Motore quant"]
+  ENG --> G1["Risk gate<br/>(codice)"]
+  G1 --> AG["Agenti specializzati"]
+  KG --> AG
+  AG --> AUD["Audit delle prove"]
+  AUD --> RISK["RISK<br/>veto assoluto"]
+  RISK --> DEC["Decisione"]
+  DEC --> G2["Risk gate<br/>(codice)"]
+  G2 --> EXE["Esecuzione"]
+  EXE --> MEM["Memoria episodica"]
+  MEM --> KG
 ```
 
-Dettagli: doppio grafo, ciclo di decisione e freni in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Il dettaglio dei livelli, del doppio grafo e del ciclo di decisione è in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Struttura
+## Agenti
+
+L'architettura completa prevede 19 agenti in 9 desk. L'MVP ne attiva 3; gli altri entrano uno alla volta, ciascuno solo dopo aver dimostrato in shadow mode di aggiungere valore.
+
+| Desk | Agenti | Stato |
+|---|---|---|
+| Intel | NEWS | **MVP** |
+| Intel | DERIV | **MVP** |
+| Risk | RISK | **MVP** |
+| Command | CAPO | MVP, come regole in codice |
+| Adversarial | AUDITOR | MVP, come regole in codice |
+| Quant | DATA_QA | MVP, come regole in codice |
+| Security | SENTINEL | MVP, come regole in codice |
+| Intel | MACRO, SOCIAL, ONCHAIN | Pianificato |
+| Market | REGIME, MICRO | Pianificato |
+| Quant | QUANT, STAT_VALIDATOR | Pianificato |
+| Adversarial | RED_TEAM | Pianificato |
+| Risk | PORTFOLIO | Pianificato |
+| Execution | EXECUTION | Pianificato |
+| Memory | JOURNAL, RESEARCHER | Pianificato |
+
+Ogni prompt segue lo stesso formato: missione, input, playbook con soglie numeriche, fonti in letteratura, errori da evitare, output JSON tipizzato.
+
+## Struttura del repository
 
 ```
-agents/
-  CORE.md              leggi condivise da tutti gli agenti (in prompt cache)
-  command/ intel/ market/ quant/ adversarial/ risk/ execution/ memory/ security/
-knowledge/RULES.md     regole distillate dalla letteratura, ognuna con le sue fonti
+agents/                 prompt degli agenti: CORE.md condiviso + un file per ruolo, per desk
+knowledge/RULES.md      regole distillate dalla letteratura, ciascuna con le sue fonti
+kg/schema.sql           schema del knowledge graph temporale (DuckDB)
 config/
-  risk.yaml            limiti rigidi, kill-switch, governor, human-in-the-loop
-  routing.yaml         chi gira quando, su quale modello, con quale budget
-  strategy.yaml        registro degli edge (research → paper → live → retired)
-schemas/               JSON schema di dossier e report degli agenti
+  risk.yaml             limiti di rischio, kill-switch, governor, human-in-the-loop
+  routing.yaml          agenti attivi, pipeline, modelli, budget
+  strategy.yaml         registro delle strategie (research → paper → live → retired)
+schemas/                JSON schema di dossier e report degli agenti
 docs/
-  ARCHITECTURE.md      architettura completa con diagrammi
-  research/LIBRARY.md  90+ paper e libri gratuiti, ciascuno legato all'agente che lo usa
-scripts/check_repo.py  verifica di integrità (citazioni, prompt, routing, schemi), eseguita in CI
-PLAN.md                roadmap a fasi con cancelli di qualità
+  ARCHITECTURE.md       architettura a livelli
+  KNOWLEDGE_GRAPH.md    modello dei dati, ingestione, retrieval ibrido, memoria episodica
+  DATA_SOURCES.md       fonti dati gratuite e loro utilizzo
+  research/LIBRARY.md   93 paper e libri gratuiti, ciascuno collegato all'agente che lo usa
+scripts/check_repo.py   verifica di integrità eseguita in CI
+PLAN.md                 MVP, valutazione degli agenti, roadmap 30/60/90 giorni
 ```
 
 ## Strategia iniziale
-`TSMOM_VT_v0`: momentum time-series multi-orizzonte su crypto liquide, timeframe 4h, volatility targeting, filtro di regime, stop ATR, Kelly frazionario. È l'edge con più evidenza in letteratura ([E1–E3](knowledge/RULES.md)). Stato: **ricerca**. Diventa operativo solo dopo aver passato i gate V1–V12.
 
-## Stato
-**Fase 0: fondamenta.** Vedi [PLAN.md](PLAN.md).
+`TSMOM_VT_v0`: momentum time-series multi-orizzonte su crypto liquide, timeframe 4h, volatility targeting, filtro di regime, stop basati su ATR, Kelly frazionario. È la strategia con più evidenza in letteratura (regole E1–E3 in [RULES.md](knowledge/RULES.md)). Stato: ricerca. Passa a paper trading solo dopo aver superato i gate di validazione V1–V12.
+
+## Stato del progetto
+
+Fase di progettazione dell'MVP. Roadmap in [PLAN.md](PLAN.md).
 
 ```bash
-python scripts/check_repo.py   # verifica di integrità del repo
+python scripts/check_repo.py   # verifica citazioni, prompt, routing e schemi
 ```
 
-## ⚠️ Disclaimer
-Progetto di ricerca. Il trading comporta il rischio di perdere tutto il capitale investito. Nessun risultato passato o simulato garantisce risultati futuri. Non è consulenza finanziaria.
+## Disclaimer
+
+Progetto di ricerca. Il trading comporta il rischio di perdere l'intero capitale investito. Risultati passati o simulati non garantiscono risultati futuri. Questo repository non costituisce consulenza finanziaria.

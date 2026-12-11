@@ -1,42 +1,83 @@
-# Piano — da zero a soldi veri (con i cancelli)
+# Piano
 
-Ogni fase ha un **gate**: se non passa, non si va avanti. Niente scorciatoie.
+Vincoli: **costo zero** (solo API gratuite e modelli locali) e **nessun capitale reale** finché i gate non sono verdi.
 
-## Fase 0: Fondamenta (settimana 1)
-- Struttura repo, config, 19 prompt di agenti in 9 desk, schemi, CI di integrità, libreria di 90+ fonti ✅
-- Scelta exchange + testnet, chiavi API **senza permesso di prelievo**
-- **Gate**: `.env` fuori da git, kill-switch scritto e testato prima di qualsiasi altra cosa
+## MVP
 
-## Fase 1: Dati (settimane 1-2)
-- Downloader OHLCV 4h/1d + funding rate (ccxt), storico ≥ 2018 per BTC/ETH
-- Controlli qualità: buchi, duplicati, outlier, timezone UTC, universo point-in-time (niente survivorship bias)
-- **Gate**: report qualità dati pulito
+L'MVP (Minimum Viable Product) è la versione più piccola del sistema che funziona da capo a fondo:
 
-## Fase 2: Backtester + ricerca dell'edge (settimane 2-5)
-- Backtester event-driven con fee, spread, slippage dipendente dalla size, funding
-- Trial log: **ogni** configurazione provata viene registrata (serve per DSR/PBO)
-- Ricerca su `TSMOM_VT_v0` con walk-forward purged; holdout 2025-2026 **bloccato**
-- **Gate** = RULES §Validation V1-V10 tutti verdi → edge passa a `paper`
+```
+dati gratuiti → knowledge graph → motore quant → 3 agenti LLM → decisione → ordine su testnet → journal
+```
 
-## Fase 3: Agenti (settimane 4-6, in parallelo)
-- Schemi pydantic per ogni ruolo, orchestratore, logging completo
-- Test avversari: news false, dati vecchi, API in errore, prompt injection nelle news → il sistema deve rispondere VETO / no-trade
-- **Gate**: 100% dei casi avversari gestiti correttamente
+| Componente | Nell'MVP | Implementazione |
+|---|---|---|
+| Motore quant (`TSMOM_VT_v0`) | Sì | Codice |
+| Limiti di rischio, kill-switch, governor | Sì | Codice (`risk.yaml`) |
+| Knowledge graph temporale | Sì, versione ridotta (eventi, entità, evidenze, episodi) | DuckDB (`kg/schema.sql`) |
+| **NEWS** | Sì | LLM locale |
+| **DERIV** | Sì | LLM locale |
+| **RISK** | Sì | LLM locale + codice |
+| CAPO, AUDITOR, DATA_QA, SENTINEL | Sì, come regole in codice | Deterministico |
+| Gli altri 11 agenti | No | Prompt pronti, entrano uno alla volta dopo la valutazione |
 
-## Fase 4: Paper trading (≥ 60 giorni)
-- Sistema completo su testnet/paper, dati live
-- Metriche: tracking error vs backtest, slippage reale vs modello, precisione dei VETO per agente, costo token/trade
-- **Gate**: live entro l'IC 95% del backtest, nessuna violazione di rischio, nessun bug operativo aperto
+Perché questi tre: NEWS copre il rischio da evento (la fonte di perdite più grande che il grafico non vede), DERIV lavora su numeri esatti (facile da valutare), RISK è il veto finale. Insieme coprono informazione, posizionamento e sopravvivenza.
 
-## Fase 5: Live micro (≥ 60 giorni)
-- 5-10% del capitale previsto, stessi limiti
-- **Gate**: come Fase 4 + slippage reale ≤ 1.5× il modello
+## Valutazione degli agenti
 
-## Fase 6: Scala
-- Aumento capitale a scalini (×2 max ogni 30 giorni se i gate restano verdi)
-- Ricerca dell'edge successivo dal backlog (funding carry → XS momentum → pairs); ognuno rifà Fase 2→5
+Un agente entra nel sistema come una strategia: solo se dimostra di aggiungere valore.
+
+1. **Shadow mode.** L'agente gira su ogni dossier; il suo verdetto viene registrato ma **non applicato**. Si misura cosa sarebbe successo.
+2. **Baseline.** Il confronto è sempre contro il motore quant da solo, con gli stessi limiti di rischio.
+3. **Ablation.** Si valuta il contributo di ogni agente separatamente: base, base + NEWS, base + DERIV, base + RISK, base + tutti.
+4. **Metriche:**
+
+| Metrica | Definizione |
+|---|---|
+| Precisione dei veti | Quota di trade bloccati che sarebbero stati in perdita |
+| Valore netto dei veti | Perdite evitate − guadagni persi, in R |
+| ΔSharpe, ΔMax drawdown | Sistema con agente − baseline, con intervallo di confidenza bootstrap |
+| Tasso di errore di schema | Output JSON non validi / chiamate |
+| Cattura delle injection | Quota di casi avversari sintetici bloccati |
+| Latenza | Secondi per dossier |
+
+5. **Regola di ingresso.** L'agente passa da shadow a live se il valore netto dei veti è positivo e il ΔMax drawdown è negativo con confidenza al 90%. Altrimenti resta in shadow o viene riscritto.
+
+Limite da conoscere: con 100–200 trade all'anno servono mesi per avere abbastanza dati. Un agente che ha bloccato 10 trade non ha ancora dimostrato nulla.
+
+## Roadmap 30 / 60 / 90 giorni
+
+### Giorni 1–30: dati e motore
+- Downloader OHLCV, funding e open interest via `ccxt` (dati pubblici, gratuiti), storico dal 2018 per BTC ed ETH.
+- Controlli di qualità dei dati; universo point-in-time.
+- Backtester event-driven con fee, spread, slippage a radice quadrata, funding.
+- Trial log; ricerca su `TSMOM_VT_v0` con walk-forward purgato; holdout 2025–2026 bloccato.
+- Ingestione notizie: RSS degli exchange, regolatori, Fed/BLS, DefiLlama. Raw store con hash.
+- Knowledge graph: schema, entity linking deterministico, calendario eventi.
+- **Gate:** dati puliti; report del backtest completo; KG interrogabile per `asof`.
+
+### Giorni 31–60: agenti in shadow
+- Runtime degli agenti con Ollama; validazione degli output con pydantic contro `schemas/`.
+- NEWS, DERIV, RISK attivi in **shadow mode**; CAPO, AUDITOR, DATA_QA, SENTINEL come regole in codice.
+- Estrazione eventi con LLM locale nel KG; retrieval ibrido (esatto, grafo, full-text, vettoriale).
+- Suite avversaria: news false, injection, omoglifi, dati vecchi, errori API.
+- Paper trading del solo motore su testnet.
+- **Gate:** edge `TSMOM_VT_v0` promosso a paper dai gate V1–V12; 100% dei casi avversari gestiti.
+
+### Giorni 61–90: prima valutazione
+- Motore in paper trading; agenti in shadow su ogni dossier.
+- Memoria episodica: episodi, riassunti settimanali del JOURNAL.
+- Primo report di ablation: baseline vs ciascun agente.
+- Decisione su quali agenti passare da shadow a live (in paper) e quale aggiungere dopo (candidati: MACRO, REGIME, RED_TEAM).
+- **Gate:** report di ablation con intervalli di confidenza; nessuna violazione di rischio.
+
+## Dopo i 90 giorni
+1. Paper trading completo per almeno 60 giorni: tracking error rispetto al backtest dentro l'IC 95%.
+2. Live con il 5–10% del capitale previsto, stessi limiti, approvazione umana per il primo trade di ogni edge.
+3. Scala a scalini (massimo ×2 ogni 30 giorni se i gate restano verdi).
+4. Gli agenti restanti entrano uno alla volta con lo stesso protocollo shadow → ablation.
 
 ## Regole che non si toccano
 - Mai modificare `risk.yaml` durante un drawdown.
 - Mai riottimizzare i parametri guardando il P&L live.
-- Kill-switch scattato → il sistema resta spento finché un umano non ha scritto il post-mortem.
+- Kill-switch scattato: il sistema resta spento finché non c'è un post-mortem scritto.

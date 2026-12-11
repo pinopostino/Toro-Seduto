@@ -1,8 +1,17 @@
 # Who runs when, on which model tier, with which budget. CAPO reads this; code enforces it.
+# Constraint: zero cost. Default provider = local open models via Ollama. Model-agnostic by design.
 model_tiers:
-  fast: claude-sonnet     # high-volume, narrow roles
-  strong: claude-opus     # judgement roles
-prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, cached across all calls
+  fast: local-small       # e.g. a 7-14B open model on Ollama
+  strong: local-large     # largest open model the hardware runs well
+  provider: ollama        # swappable: any OpenAI/Anthropic-compatible endpoint
+prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, reused across calls
+
+# MVP: only 3 LLM agents are active. The others keep their prompts and join one by one,
+# each only after shadow mode + ablation show it adds value (see PLAN.md).
+phase: mvp
+active_llm_agents: [NEWS, DERIV, RISK]
+code_only_in_mvp: [CAPO, AUDITOR, DATA_QA, SENTINEL]   # their rules implemented deterministically
+evaluation_mode: shadow   # shadow: verdicts recorded, not applied | live: verdicts applied
 
 dossier_budget:
   max_wall_seconds: 180   # timeout → VETO "incomplete dossier"

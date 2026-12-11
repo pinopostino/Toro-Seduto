@@ -20,44 +20,59 @@ Lo adattiamo a un dominio in cui un errore costa soldi, non un falso positivo.
 
 ---
 
-## 2. Il desk: 19 agenti in 9 desk
+## 2. Livelli
+
+| Livello | Responsabilità | Tecnologia (costo zero) |
+|---|---|---|
+| Ingestione | Scarica da fonti gratuite, salva il testo originale con hash SHA-256 | `ccxt`, RSS, API pubbliche ([DATA_SOURCES.md](DATA_SOURCES.md)) |
+| Normalizzazione | Sanitizzazione Unicode/HTML, dedup, timestamp UTC, tier della fonte, entity linking deterministico | Python |
+| Storage | Raw store, knowledge graph bitemporale, memoria episodica, trial log | DuckDB ([KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md), `kg/schema.sql`) |
+| Retrieval | Lookup esatto, grafo, full-text, vettoriale; sempre filtrato per `asof` | DuckDB FTS + HNSW, embedding locali |
+| Motore quant | Segnali, size e stop dalle strategie validate | Python, deterministico |
+| Agenti | Analisi specialistica con tool dedicati; output JSON validato | Ollama (modelli open locali), pydantic |
+| Rischio | Gate in codice prima e dopo gli agenti + agente RISK con veto | Python + LLM |
+| Esecuzione | Ordini, stop, cancellazioni; unico componente con chiavi API | `ccxt`, testnet |
+
+Il knowledge graph è il punto di incontro tra conoscenza e decisioni: gli agenti lo interrogano tramite tool deterministici (mai accesso diretto a internet), e ogni decisione vi rientra come episodio collegato agli eventi noti in quel momento.
+
+## 3. Il desk: 19 agenti in 9 desk
 
 ```mermaid
 flowchart TB
-  subgraph CMD["🎖️ COMMAND"]
+  subgraph CMD["COMMAND"]
     CAPO["CAPO<br/>orchestra e decide"]
   end
-  subgraph SEC["🛡️ SECURITY"]
+  subgraph SEC["SECURITY"]
     SENTINEL["SENTINEL<br/>injection · spoofing · integrità agenti"]
   end
-  subgraph QNT["📐 QUANT"]
+  subgraph QNT["QUANT"]
     DATAQA["DATA_QA<br/>dati sporchi = no trade"]
     QUANT["QUANT<br/>è l'edge validato?"]
     STATV["STAT_VALIDATOR<br/>gate V1–V12 (offline)"]
   end
-  subgraph INT["📡 INTEL"]
+  subgraph INT["INTEL"]
     MACRO["MACRO<br/>FOMC · CPI · DXY"]
     NEWS["NEWS<br/>hack · delisting · regolatori"]
     SOCIAL["SOCIAL<br/>euforia · capitolazione"]
     ONCHAIN["ONCHAIN<br/>flussi · stablecoin"]
     DERIV["DERIV<br/>funding · OI · liquidazioni"]
   end
-  subgraph MKT["🌡️ MARKET"]
+  subgraph MKT["MARKET"]
     REGIME["REGIME<br/>HMM · changepoint · crash"]
     MICRO["MICRO<br/>liquidità · impatto · venue"]
   end
-  subgraph ADV["⚔️ ADVERSARIAL"]
+  subgraph ADV["ADVERSARIAL"]
     RED["RED_TEAM<br/>pre-mortem"]
     AUD["AUDITOR<br/>triage delle prove"]
   end
-  subgraph RSK["🧱 RISK"]
+  subgraph RSK["RISK"]
     RISK["RISK<br/>veto assoluto"]
     PORT["PORTFOLIO<br/>correlazione · HRP"]
   end
-  subgraph EXE["⚡ EXECUTION"]
+  subgraph EXE["EXECUTION"]
     EXEC["EXECUTION<br/>piano ordini"]
   end
-  subgraph MEM["🧠 MEMORY"]
+  subgraph MEM["MEMORY"]
     JOUR["JOURNAL<br/>post-mortem"]
     RES["RESEARCHER<br/>ipotesi pre-registrate (offline)"]
   end
@@ -77,7 +92,7 @@ flowchart TB
 
 ---
 
-## 3. Doppio grafo: cosa sappiamo e cosa abbiamo deciso
+## 4. Doppio grafo: cosa sappiamo e cosa abbiamo deciso
 
 Come ARTEX separa *cosa esiste* da *cosa è stato provato*, Toro Seduto separa il **mondo** dalle **decisioni**.
 
@@ -128,7 +143,7 @@ flowchart LR
 
 ---
 
-## 4. Il ciclo di decisione
+## 5. Il ciclo di decisione
 
 ```mermaid
 sequenceDiagram
@@ -165,7 +180,7 @@ sequenceDiagram
 
 ---
 
-## 5. Autonomia con freni
+## 6. Autonomia con freni
 
 | Freno | Effetto | Config |
 |---|---|---|
@@ -178,7 +193,7 @@ sequenceDiagram
 
 ---
 
-## 6. Efficienza dei token
+## 7. Efficienza dei token
 
 - **Prefisso in cache**: `CORE.md` + `RULES.md` sono identici per tutti gli agenti, quindi si pagano una volta e poi vengono riletti dalla cache.
 - **Ruoli corti**: 200–350 token per prompt di ruolo, con soglie numeriche invece di prosa.
@@ -186,9 +201,11 @@ sequenceDiagram
 - **Routing condizionale**: MACRO, ONCHAIN, SOCIAL e MICRO girano solo quando servono.
 - **Gate economici prima**: DATA_QA e SENTINEL fermano i dossier inutili prima delle chiamate costose.
 - **Bassa frequenza**: timeframe 4h, quindi gli agenti lavorano poche volte a settimana, non a ogni tick.
-- **Modello giusto per il ruolo**: veloce per i ruoli stretti, forte solo per giudizio (CAPO, RED_TEAM, AUDITOR, RISK).
+- **Modello giusto per il ruolo**: modello locale piccolo per i ruoli stretti, il più grande disponibile solo per i ruoli di giudizio.
 
 ---
 
-## 7. Stack previsto
-Python 3.12, `ccxt` (exchange e testnet), `polars`, backtester event-driven proprio, `pydantic` (validazione degli schemi JSON), DuckDB (Market Graph, Decision Graph, trial log), Anthropic SDK con prompt caching, FinBERT locale per il sentiment ad alto volume, Docker per isolare executor e agenti.
+## 8. Stack previsto
+Python 3.12, `ccxt` (dati pubblici e testnet), `polars`, backtester event-driven proprio, `pydantic` (validazione degli output degli agenti), DuckDB (knowledge graph, memoria episodica, trial log), Ollama con modelli open in locale, sentence-transformers e FinBERT in locale, Docker per isolare esecutore e agenti. Nessun servizio a pagamento.
+
+Nell'MVP sono attivi come LLM solo NEWS, DERIV e RISK; CAPO, AUDITOR, DATA_QA e SENTINEL sono implementati come regole in codice. Vedi [PLAN.md](../PLAN.md).

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "toro-seduto/dossier",
+  "title": "Decision dossier (append-only, one per signal)",
+  "type": "object",
+  "required": ["dossier_id", "asof", "signal", "portfolio", "evidence", "reports", "decision"],
+  "properties": {
+    "dossier_id": {"type": "string"},
+    "asof": {"type": "string", "format": "date-time"},
+    "signal": {
+      "type": "object",
+      "required": ["symbol", "side", "entry", "stop", "size", "edge_id"],
+      "properties": {
+        "symbol": {"type": "string"}, "side": {"enum": ["long", "short"]},
+        "entry": {"type": "number"}, "stop": {"type": "number"}, "target": {"type": "number"},
+        "size": {"type": "number", "exclusiveMinimum": 0}, "edge_id": {"type": "string"}
+      }
+    },
+    "portfolio": {"type": "object"},
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ev_id", "type", "source", "ts", "sha256"],
+        "properties": {
+          "ev_id": {"type": "string"}, "type": {"type": "string"}, "source": {"type": "string"},
+          "ts": {"type": "string", "format": "date-time"}, "sha256": {"type": "string"},
+          "trusted": {"type": "boolean"}, "quarantined": {"type": "boolean"}, "payload": {}
+        }
+      }
+    },
+    "reports": {"type": "array", "items": {"$ref": "toro-seduto/report"}},
+    "decision": {
+      "type": "object",
+      "required": ["verdict", "final_size", "decision_path"],
+      "properties": {
+        "verdict": {"type": "string"},
+        "final_size": {"type": "number", "minimum": 0},
+        "decision_path": {"type": "array"},
+        "escalate": {"type": "boolean"},
+        "order_id": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -24,3 +24,10 @@ kill_switch:
   max_consecutive_api_errors: 3 # → cancel all, flat
 venue:
   max_equity_per_exchange_pct: 50
+governor:                       # anti-overtrading brakes
+  max_new_trades_per_day: 3
+  cooldown_after_stop_hours: 12 # same symbol
+  cooldown_after_3_losses_hours: 48  # size x0.5 during cooldown
+human_in_the_loop:
+  human_approval_above_pct: 1.0 # live orders risking > this % of equity wait for a human
+  first_live_trade_per_edge: true

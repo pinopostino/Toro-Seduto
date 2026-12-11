@@ -4,6 +4,7 @@ edges:
     status: research            # research | paper | live | retired
     universe: [BTC/USDT, ETH/USDT, SOL/USDT, BNB/USDT, XRP/USDT]  # re-ranked monthly by 30d volume, stables excluded
     timeframe: 4h               # decisions on bar close only
+    allowed_regimes: [trend_up, trend_down]   # REGIME vetoes outside these
     signal:
       type: multi_horizon_trend
       lookbacks_days: [20, 60, 120]   # sign of return, equal-weight vote

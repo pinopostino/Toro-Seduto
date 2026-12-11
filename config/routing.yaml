@@ -1,0 +1,49 @@
+# Who runs when, on which model tier, with which budget. CAPO reads this; code enforces it.
+model_tiers:
+  fast: claude-sonnet     # high-volume, narrow roles
+  strong: claude-opus     # judgement roles
+prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, cached across all calls
+
+dossier_budget:
+  max_wall_seconds: 180   # timeout → VETO "incomplete dossier"
+  max_llm_calls: 14
+  max_input_tokens: 120000
+  max_output_tokens: 6000
+
+pipeline:                 # stages run in order; agents inside a stage run in parallel
+  - stage: gate
+    agents: [DATA_QA, SENTINEL]
+    stop_on_veto: true
+  - stage: intel
+    agents: [NEWS, DERIV, REGIME, QUANT]
+    conditional:
+      MACRO: tier1_event_in_hold_window
+      ONCHAIN: symbol in [BTC, ETH] or depeg_alert
+      SOCIAL: attention_z > 2
+      MICRO: size_pct_adv > 0.2 or weekend or spread_bps > 5
+  - stage: adversarial
+    agents: [RED_TEAM]
+  - stage: audit
+    agents: [AUDITOR]
+  - stage: risk
+    agents: [PORTFOLIO, RISK]
+  - stage: decide
+    agents: [CAPO]
+  - stage: execute
+    agents: [EXECUTION]
+    only_if: verdict in [APPROVE, REDUCE]
+
+open_position_triggers:   # re-evaluate held positions (EXIT allowed, never add)
+  - high_impact_news_on_symbol
+  - risk_event
+  - regime_change
+agents_offline: [STAT_VALIDATOR, RESEARCHER, JOURNAL]
+
+tiers:
+  CAPO: strong
+  RED_TEAM: strong
+  AUDITOR: strong
+  RISK: strong
+  STAT_VALIDATOR: strong
+  RESEARCHER: strong
+  default: fast

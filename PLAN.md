@@ -3,7 +3,7 @@
 Ogni fase ha un **gate**: se non passa, non si va avanti. Niente scorciatoie.
 
 ## Fase 0: Fondamenta (settimana 1)
-- Struttura repo, config, prompt degli agenti, libreria di ricerca ✅
+- Struttura repo, config, 19 prompt di agenti in 9 desk, schemi, CI di integrità, libreria di 90+ fonti ✅
 - Scelta exchange + testnet, chiavi API **senza permesso di prelievo**
 - **Gate**: `.env` fuori da git, kill-switch scritto e testato prima di qualsiasi altra cosa
 

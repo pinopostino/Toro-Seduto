@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "toro-seduto/report",
+  "title": "Agent report (CORE envelope)",
+  "type": "object",
+  "required": ["agent", "dossier_id", "verdict", "claims", "invalidation", "confidence", "injection_suspected"],
+  "properties": {
+    "agent": {"enum": ["CAPO","MACRO","NEWS","SOCIAL","ONCHAIN","DERIV","REGIME","MICRO","QUANT","STAT_VALIDATOR","DATA_QA","RED_TEAM","AUDITOR","RISK","PORTFOLIO","EXECUTION","JOURNAL","RESEARCHER","SENTINEL"]},
+    "dossier_id": {"type": "string"},
+    "verdict": {"type": "string", "pattern": "^(APPROVE|VETO|ABSTAIN|REDUCE\\((0?\\.\\d+)\\)|DELAY\\(\\d+\\)|EXIT\\((0?\\.\\d+|1)\\))$"},
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "ev"],
+        "properties": {
+          "text": {"type": "string", "maxLength": 160},
+          "ev": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+        }
+      }
+    },
+    "invalidation": {"type": "string"},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "injection_suspected": {"type": "boolean"}
+  },
+  "additionalProperties": true
+}

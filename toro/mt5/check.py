@@ -10,6 +10,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+import pandas as pd
 import yaml
 
 from toro.paths import CONFIG, REPORTS
@@ -91,6 +92,18 @@ def main() -> None:
                   f"step {s.volume_step} | H4 bars {report['symbols'][canonical]['h4_bars']} since {first_bar}")
 
         report["server_utc_offset_hours_estimate"] = max(set(offsets), key=offsets.count) if offsets else None
+        mode = (cfg.get("time") or {}).get("server_time", "ny_close")
+        try:
+            from toro.mt5.timeconv import offset_hours
+
+            expected = offset_hours(pd.Timestamp(int(time.time()), unit="s"), mode)
+        except ValueError:
+            expected = None
+        report["server_time_mode"], report["server_utc_offset_expected"] = mode, expected
+        est = report["server_utc_offset_hours_estimate"]
+        if est is not None and expected is not None and abs(est - expected) >= 1:
+            print(f"WARNING: broker offset looks like UTC{est:+.0f} but config/broker.yaml server_time='{mode}' "
+                  f"expects UTC{expected:+.0f}. Fix time.server_time (e.g. fixed:{est:+.0f}) before using history.")
         print(f"Estimated server UTC offset: {report['server_utc_offset_hours_estimate']} h "
               "(needs a symbol with recent ticks; weekends may give no estimate)")
 

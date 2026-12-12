@@ -89,6 +89,18 @@ Ogni ordine porta lo **stop loss lato server** (campo `sl`), il **magic number**
 | Storico dei deal | `history_deals_get` | JOURNAL, slippage reale |
 | Calendario economico | Script MQL5 → CSV | MACRO, knowledge graph |
 
-## 6. Scelte aperte
+## 6. Il motore: `toro run`
+Un passaggio per ogni candela H4 chiusa (in `--loop` controlla ogni minuto):
+1. Legge conto e posizioni (solo quelle con il magic number della strategia) e aggiorna lo stato di rischio (`data/state.json`): equity di inizio giorno e settimana, picco, perdite consecutive, stop recenti.
+2. **Kill-switch**: perdita giornaliera, settimanale o drawdown oltre i limiti di `risk.yaml`, oppure troppi errori API → chiude tutto (in demo) e blocca. Il blocco giornaliero si toglie il giorno dopo; gli altri solo con `toro risk-reset`.
+3. Per ogni simbolo dell'universo: scarica H4 e D1 chiusi, calcola i segnali di `TSMOM_VT_v0`.
+   - Posizione aperta e strategia flat → **chiude**. Posizione aperta e strategia ancora dentro → **stringe lo stop** al livello della strategia (mai lo allarga, rispettando stops level e freeze level del broker).
+   - Nessuna posizione e segnale di ingresso **su questa candela** → calcola i lotti (rischio 0,5% × moltiplicatori), `order_check`, controlli di `risk.yaml` (rischio per trade e totale, posizioni massime, trade al giorno, cooldown dopo uno stop, metà size dopo 3 perdite, spread, margin level) e, in demo, invia l'ordine con lo stop.
+   - Nessun ingresso in ritardo: se il bot era spento quando è nato il segnale, quel trade si salta.
+4. Ogni decisione finisce nel journal (`data/journal/AAAA-MM.jsonl`), comprese quelle bloccate e il motivo.
+
+Gli stop della strategia sono calcolati sul prezzo di chiusura della candela di segnale; l'ordine viene eseguito al prezzo di mercato subito dopo. Il backtest deve usare la stessa convenzione (esecuzione a t+1).
+
+## 7. Scelte aperte
 - **Broker e conto demo**: le specifiche (spread, commissioni, swap, simboli disponibili) dipendono dal broker. Il backtest va fatto con i costi dello stesso broker su cui si andrà live.
 - **Universo**: dipende dai simboli offerti dal broker (vedi `config/strategy.yaml`).

@@ -12,8 +12,9 @@ terminal:
   server_env: MT5_SERVER
   heartbeat_seconds: 30
 time:
-  server_utc_offset: auto       # detected at startup from last tick vs UTC; all data stored in UTC
-  daily_bar_definition: broker  # H4/D1 bars as defined by the broker; documented per broker
+  server_time: ny_close         # ny_close (UTC+2 winter / UTC+3 US summer, most MT5 brokers) | fixed:+2 | utc
+                                # verify with `toro mt5 check` (estimated offset); all stored data is UTC
+  daily_bar_definition: broker  # H4/D1 bars as defined by the broker
 orders:
   filling_preference: [IOC, FOK, RETURN]   # first one supported by symbol_info.filling_mode
   deviation_points: 20          # max slippage for market orders

@@ -120,6 +120,11 @@ Linux/macOS (solo ricerca e knowledge graph): `./install.sh --with-kg --with-oll
 |---|---|
 | `toro doctor [--mt5]` | Controlla Python, pacchetti, configurazione, MetaTrader 5, Ollama, knowledge graph |
 | `toro mt5 check` | Diagnostica in sola lettura del conto e dei simboli MT5 |
+| `toro mt5 history` | Scarica lo storico H4/D1 chiuso da MT5 (orari convertiti in UTC) |
+| `toro run` | Motore in prova: decide e registra, **non invia ordini** |
+| `toro run --demo [--loop]` | Motore su conto **demo**: invia ordini con stop lato server (rifiuta i conti reali) |
+| `toro journal` | Ultime decisioni del motore |
+| `toro risk-reset` | Riattiva il trading dopo un kill-switch (decisione umana) |
 | `toro kg init` / `toro kg stats` | Crea il knowledge graph / mostra il numero di righe per tabella |
 | `toro models pull` | Scarica i modelli locali indicati in `config/routing.yaml` |
 | `toro llm status` / `set-key` / `test` | Provider LLM, chiavi nel gestore credenziali del sistema, chiamata di prova |
@@ -135,7 +140,7 @@ Linux/macOS (solo ricerca e knowledge graph): `./install.sh --with-kg --with-oll
 
 ## Stato del progetto
 
-Fase di progettazione dell'MVP. Roadmap in [PLAN.md](PLAN.md).
+MVP del motore pronto per il **test su conto demo** (agenti spenti): segnali, sizing, limiti di rischio, kill-switch, adapter degli ordini e runner, verificati con un MetaTrader simulato nei test. Da fare: backtest e gate statistici della strategia, primo collaudo su un terminale MT5 reale, agenti in shadow mode. Roadmap in [PLAN.md](PLAN.md).
 
 ```bash
 python scripts/check_repo.py   # verifica citazioni, prompt, routing e schemi

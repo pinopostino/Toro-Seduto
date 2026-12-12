@@ -75,6 +75,95 @@ def mt5_check() -> None:
     main()
 
 
+@mt5_app.command("history")
+def mt5_history(symbol: list[str] = typer.Option(None, "--symbol", help="Canonical symbol(s); default: active universe"),
+                h4: int = typer.Option(20000, help="H4 bars"), d1: int = typer.Option(5000, help="D1 bars")) -> None:
+    """Download closed H4/D1 bars to data/history/*.parquet (UTC). Read-only."""
+    from toro.mt5.client import MT5Client, MT5Error
+    from toro.mt5.history import download
+    from toro.run import _edge, load_cfgs
+
+    _, strategy, _ = load_cfgs()
+    symbols = symbol or _edge(strategy)[1]
+    try:
+        client = MT5Client()
+        client.connect(trading=False)
+    except MT5Error as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1)
+    try:
+        table = Table("Symbol", "TF", "Bars", "First (UTC)", "Last (UTC)")
+        for r in download(client, symbols, {"H4": h4, "D1": d1}):
+            if "error" in r:
+                table.add_row(r["symbol"], "-", "-", f"[red]{r['error'][:60]}[/]", "")
+            else:
+                table.add_row(r["symbol"], r["tf"], str(r["bars"]), r["first"][:16], r["last"][:16])
+        console.print(table)
+    finally:
+        client.shutdown()
+
+
+@app.command("run")
+def run_cmd(demo: bool = typer.Option(False, "--demo", help="Send orders (DEMO accounts only). Default: dry-run."),
+            loop: bool = typer.Option(False, "--loop", help="Keep running; act at every closed H4 bar"),
+            interval: int = typer.Option(60, help="Seconds between checks in --loop")) -> None:
+    """Run the engine (agents off). Default is a dry-run: decisions are journaled, no orders sent."""
+    from toro.mt5.client import MT5Client, MT5Error
+    from toro.run import RefuseToTrade, run_loop, run_once
+
+    mode = "demo" if demo else "dry-run"
+    try:
+        client = MT5Client()
+        client.connect(trading=demo)
+    except MT5Error as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1)
+    console.print(f"Toro Seduto [bold]{mode}[/] - agents off - {'loop' if loop else 'single pass'}")
+    try:
+        if loop:
+            run_loop(client, mode, interval)
+        else:
+            for d in run_once(client, mode):
+                style = {"enter": "green", "would_enter": "green", "exit": "yellow", "blocked": "yellow",
+                         "kill": "red", "error": "red"}.get(d["action"], "white")
+                extra = d.get("reason") or d.get("reasons") or d.get("result") or ""
+                console.print(f"[{style}]{d['action']:12}[/] {d.get('symbol', ''):10} {extra}")
+    except RefuseToTrade as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1)
+    except KeyboardInterrupt:
+        console.print("Stopped. Open positions keep their server-side stops.")
+    finally:
+        client.shutdown()
+
+
+@app.command("journal")
+def journal_cmd(n: int = typer.Option(20, help="Last N decisions")) -> None:
+    """Show the last decisions of the engine."""
+    from toro import journal
+
+    table = Table("Time (UTC)", "Mode", "Action", "Symbol", "Detail")
+    for e in journal.tail(n):
+        detail = e.get("reason") or e.get("reasons") or e.get("result") or e.get("detail") or ""
+        table.add_row(e["ts"][:19], e.get("mode", ""), e["action"], e.get("symbol", ""), str(detail)[:60])
+    console.print(table)
+
+
+@app.command("risk-reset")
+def risk_reset() -> None:
+    """Clear an active kill switch after a written post-mortem (human decision)."""
+    from toro.risk.state import RiskState
+
+    s = RiskState.load()
+    if not s.kill:
+        console.print("No kill switch active.")
+        return
+    typer.confirm(f"Kill switch '{s.kill}' is active. Clear it and allow new trades?", abort=True)
+    s.kill, s.kill_day, s.api_errors = None, None, 0
+    s.save()
+    console.print("[green]Cleared.[/]")
+
+
 @kg_app.command("init")
 def kg_init(reset: bool = typer.Option(False, "--reset", help="Delete and recreate the database.")) -> None:
     """Create the knowledge graph database."""

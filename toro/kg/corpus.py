@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import os
 import re
 import time
 import urllib.parse
@@ -26,6 +27,7 @@ import yaml
 
 from toro.paths import ROOT
 
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 truststore.inject_into_ssl()  # verify TLS with the OS store (handles incomplete server chains)
 
 CORPUS = ROOT / "corpus"

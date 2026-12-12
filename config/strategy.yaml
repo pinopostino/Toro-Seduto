@@ -30,6 +30,7 @@ edges:
       research: python_backtester   # mode 1
       parity: mt5_strategy_tester_real_ticks   # mode 2, EA port in mql5/
       forward: mt5_demo_shadow      # mode 3
+      holdout_start: "2025-01-01"  # excluded from backtests until the one-time final test
 backlog:
   - CARRY_FX           # interest-rate carry on FX via swap differential
   - XS_MOM             # cross-sectional momentum across the universe

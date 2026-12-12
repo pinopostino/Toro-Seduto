@@ -137,6 +137,32 @@ def run_cmd(demo: bool = typer.Option(False, "--demo", help="Send orders (DEMO a
         client.shutdown()
 
 
+@app.command("backtest")
+def backtest_cmd(symbol: list[str] = typer.Option(None, "--symbol", help="Default: active universe"),
+                 equity: float = typer.Option(10_000.0, help="Initial equity per symbol"),
+                 slippage: float = typer.Option(10.0, help="Slippage in points per side"),
+                 start: str = typer.Option(None, help="First date (YYYY-MM-DD)"),
+                 include_holdout: bool = typer.Option(False, "--include-holdout",
+                                                      help="Use the locked holdout period (one-time, logged)")) -> None:
+    """Backtest TSMOM_VT_v0 on the MT5 history downloaded with `toro mt5 history`."""
+    from toro.research.backtest_run import run
+    from toro.run import _edge, load_cfgs
+
+    if include_holdout:
+        typer.confirm("The holdout must be used ONCE, for the final test. Use it now?", abort=True)
+    symbols = symbol or _edge(load_cfgs()[1])[1]
+    out, rows = run(symbols, initial_equity=equity, slippage_points=slippage, include_holdout=include_holdout, start=start)
+    table = Table("Symbol", "Period", "Trades", "CAGR", "Sharpe", "Max DD", "Hit", "Avg R")
+    for r in rows:
+        if "error" in r:
+            table.add_row(r["symbol"], f"[red]{r['error'][:60]}[/]", "", "", "", "", "", "")
+        else:
+            table.add_row(r["symbol"], f"{r['from']} > {r['to']}", str(r["n_trades"]), f"{r['cagr']:.1%}",
+                          f"{r['sharpe']:.2f}", f"{r['max_drawdown']:.1%}", f"{r['hit_rate']:.0%}", f"{r['average_r']:.2f}")
+    console.print(table)
+    console.print(f"Report: {out.relative_to(ROOT)}  |  every run is logged in data/trial_log.jsonl")
+
+
 @app.command("journal")
 def journal_cmd(n: int = typer.Option(20, help="Last N decisions")) -> None:
     """Show the last decisions of the engine."""

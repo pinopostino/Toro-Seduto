@@ -20,6 +20,9 @@ orders:
   deviation_points: 20          # max slippage for market orders
   server_side_sl: true          # every order carries its stop loss
   comment_prefix: "TS"          # comment = TS-<short dossier id>
+costs:
+  commission_per_lot:            # account currency per lot per side (check your broker's account type)
+    default: 0.0
 magic_numbers:                  # one magic per strategy, for trade attribution
   TSMOM_VT_v0: 710001
 symbols:                        # canonical → broker symbol (fill in after choosing the broker)

@@ -79,7 +79,10 @@ Ogni prompt segue lo stesso formato: missione, input, playbook con soglie numeri
 ```
 agents/                 prompt degli agenti: CORE.md condiviso + un file per ruolo, per desk
 knowledge/RULES.md      regole distillate dalla letteratura, ciascuna con le sue fonti
-kg/schema.sql           schema del knowledge graph temporale (DuckDB)
+kg/schema.sql           knowledge graph di mercato, temporale (DuckDB)
+kg/quant_schema.sql     knowledge graph quantitativo: concetti, metodi, evidenze, competenze
+kg/corpus_manifest.yaml libri e paper gratuiti da convertire (lotto 1)
+toro/                   pacchetto Python e CLI `toro`
 config/
   risk.yaml             limiti di rischio, kill-switch, governor, human-in-the-loop
   routing.yaml          agenti attivi, pipeline, modelli, budget
@@ -92,10 +95,33 @@ docs/
   MT5_INTEGRATION.md    collegamento a MetaTrader 5, modalità di test, rischio → lotti
   DATA_SOURCES.md       fonti dati gratuite e loro utilizzo
   research/LIBRARY.md   93 paper e libri gratuiti, ciascuno collegato all'agente che lo usa
-scripts/check_repo.py   verifica di integrità eseguita in CI
-scripts/mt5_check.py    diagnostica MT5 in sola lettura (docs/SETUP_MT5.md)
+  research/SKILLS.md    competenze richieste dalle società quantitative (18 annunci)
+install.bat, install.ps1, install.sh   installazione con un comando
 PLAN.md                 MVP, valutazione degli agenti, roadmap 30/60/90 giorni
 ```
+
+## Installazione
+
+Windows (necessario per MetaTrader 5):
+
+```bat
+git clone https://github.com/pinopostino/Toro-Seduto.git
+cd Toro-Seduto
+install.bat                          :: base + MetaTrader 5
+install.bat -WithKG -WithOllama      :: + conversione PDF, embedding e modelli locali
+.venv\Scripts\activate
+toro doctor
+```
+
+Linux/macOS (solo ricerca e knowledge graph): `./install.sh --with-kg --with-ollama`.
+
+| Comando | Cosa fa |
+|---|---|
+| `toro doctor [--mt5]` | Controlla Python, pacchetti, configurazione, MetaTrader 5, Ollama, knowledge graph |
+| `toro mt5 check` | Diagnostica in sola lettura del conto e dei simboli MT5 |
+| `toro kg init` / `toro kg stats` | Crea il knowledge graph / mostra il numero di righe per tabella |
+| `toro models pull` | Scarica i modelli locali indicati in `config/routing.yaml` |
+| `toro repo check` | Verifica citazioni, prompt, routing e schemi |
 
 ## Strategia iniziale
 

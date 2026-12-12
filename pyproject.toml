@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toro-seduto"
+version = "0.1.0"
+description = "Multi-agent systematic trading desk for MetaTrader 5"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "typer>=0.12",
+  "rich>=13",
+  "pyyaml>=6",
+  "duckdb>=1.1",
+  "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+mt5 = ["MetaTrader5>=5.0.45; sys_platform == 'win32'"]
+kg = ["docling>=2.0", "sentence-transformers>=3.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+toro = "toro.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["toro*"]

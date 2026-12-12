@@ -5,7 +5,7 @@ Stato attuale: il bot non è ancora implementato. Questa guida prepara l'ambient
 ## Requisiti
 - Windows 10/11 (il pacchetto Python `MetaTrader5` funziona solo su Windows).
 - MetaTrader 5 installato dal sito del broker scelto.
-- Python 3.11 o 3.12, 64 bit, da python.org (spuntare "Add Python to PATH").
+- Python 3.11, 3.12 o 3.13, 64 bit, da python.org (spuntare "Add Python to PATH").
 - Git.
 
 ## 1. Conto demo
@@ -17,19 +17,20 @@ Stato attuale: il bot non è ancora implementato. Questa guida prepara l'ambient
 1. *Strumenti → Opzioni → Expert Advisor*: spuntare "Consenti trading algoritmico".
 2. Pulsante **Algo Trading** in alto: deve essere verde.
 
-## 3. Scaricare il progetto e le dipendenze
-```bash
+## 3. Installare il progetto
+```bat
 git clone https://github.com/pinopostino/Toro-Seduto.git
 cd Toro-Seduto
-python -m venv .venv
+install.bat
 .venv\Scripts\activate
-pip install MetaTrader5 pyyaml
 ```
+L'installer trova Python, crea l'ambiente virtuale, installa le dipendenze (incluso il pacchetto `MetaTrader5`), crea `.env` e il knowledge graph, poi esegue `toro doctor`.
 
 ## 4. Diagnostica (sola lettura)
 Con MetaTrader 5 aperto e collegato al conto demo:
-```bash
-python scripts/mt5_check.py
+```bat
+toro doctor --mt5
+toro mt5 check
 ```
 Lo script:
 - verifica la connessione al terminale, il tipo di conto (demo/reale) e la modalità hedging/netting;

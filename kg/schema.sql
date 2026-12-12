@@ -2,7 +2,7 @@
 -- valid_from/valid_to = when true in the world; recorded_at = when we learned it.
 -- Every point-in-time query MUST filter: recorded_at <= :asof
 
-CREATE TABLE source (
+CREATE TABLE IF NOT EXISTS source (
   source_id    TEXT PRIMARY KEY,
   name         TEXT NOT NULL,
   kind         TEXT NOT NULL,           -- rss | api | filing | onchain | social
@@ -10,7 +10,7 @@ CREATE TABLE source (
   url          TEXT
 );
 
-CREATE TABLE evidence (
+CREATE TABLE IF NOT EXISTS evidence (
   ev_id        TEXT PRIMARY KEY,        -- e.g. ev_<sha256 prefix>
   source_id    TEXT NOT NULL REFERENCES source(source_id),
   url          TEXT,
@@ -23,7 +23,7 @@ CREATE TABLE evidence (
   embedding    FLOAT[384]               -- local sentence-transformers
 );
 
-CREATE TABLE entity (
+CREATE TABLE IF NOT EXISTS entity (
   entity_id    TEXT PRIMARY KEY,
   type         TEXT NOT NULL CHECK (type IN ('asset','venue','issuer','regulator','person','stablecoin','macro_indicator','edge')),
   name         TEXT NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE entity (
   recorded_at  TIMESTAMPTZ NOT NULL
 );
 
-CREATE TABLE relation (
+CREATE TABLE IF NOT EXISTS relation (
   rel_id       TEXT PRIMARY KEY,
   type         TEXT NOT NULL,           -- listed_on | issued_by | pegged_to | regulates | party_to | unlock_schedule | correlated_with
   src          TEXT NOT NULL REFERENCES entity(entity_id),
@@ -44,7 +44,7 @@ CREATE TABLE relation (
   confidence   DOUBLE NOT NULL CHECK (confidence BETWEEN 0 AND 1)
 );
 
-CREATE TABLE event (
+CREATE TABLE IF NOT EXISTS event (
   event_id     TEXT PRIMARY KEY,
   type         TEXT NOT NULL CHECK (type IN ('EXPLOIT','INSOLVENCY','DELIST','LIST','REGULATORY','ETF_FLOW','UNLOCK','OUTAGE','FORK','MACRO_RELEASE','DEPEG')),
   event_time   TIMESTAMPTZ NOT NULL,    -- when it happens / happened
@@ -56,23 +56,23 @@ CREATE TABLE event (
   superseded_by TEXT                    -- correction chain, never overwrite
 );
 
-CREATE TABLE event_entity (
+CREATE TABLE IF NOT EXISTS event_entity (
   event_id     TEXT REFERENCES event(event_id),
   entity_id    TEXT REFERENCES entity(entity_id),
   role         TEXT,                    -- subject | venue | counterparty
   PRIMARY KEY (event_id, entity_id)
 );
 
-CREATE TABLE event_evidence (
+CREATE TABLE IF NOT EXISTS event_evidence (
   event_id     TEXT REFERENCES event(event_id),
   ev_id        TEXT REFERENCES evidence(ev_id),
   PRIMARY KEY (event_id, ev_id)
 );
 
 -- Episodic memory: one row per decision dossier
-CREATE TABLE episode (
+CREATE TABLE IF NOT EXISTS episode (
   dossier_id   TEXT PRIMARY KEY,
-  asof         TIMESTAMPTZ NOT NULL,
+  as_of        TIMESTAMPTZ NOT NULL,
   symbol       TEXT NOT NULL,
   edge_id      TEXT NOT NULL,
   regime       TEXT,
@@ -84,13 +84,13 @@ CREATE TABLE episode (
   embedding    FLOAT[384]
 );
 
-CREATE TABLE episode_event (
+CREATE TABLE IF NOT EXISTS episode_event (
   dossier_id   TEXT REFERENCES episode(dossier_id),
   event_id     TEXT REFERENCES event(event_id),
   PRIMARY KEY (dossier_id, event_id)
 );
 
-CREATE TABLE lesson (
+CREATE TABLE IF NOT EXISTS lesson (
   lesson_id    TEXT PRIMARY KEY,
   level        TEXT NOT NULL CHECK (level IN ('episode','week','regime')),
   text         TEXT NOT NULL,           -- <=25 words

@@ -13,3 +13,7 @@ logs/
 .ipynb_checkpoints/
 .DS_Store
 reports/
+data/
+corpus/
+.venv/
+*.egg-info/

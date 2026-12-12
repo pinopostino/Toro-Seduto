@@ -81,3 +81,50 @@ Recupero: per un nuovo dossier si cercano i k episodi più simili (stesso asset 
 **Scelta: grafo bitemporale su DuckDB** (`kg/schema.sql`): un solo file locale, SQL per le query point-in-time, estensioni full-text e vettoriale, costo zero, nessun server.
 
 Alternativa valutata: Graphiti (open source, bitemporale) con FalkorDB o Neo4j. È più potente sull'estrazione automatica, ma richiede un database server e usa l'LLM su ogni documento, il che costa troppo in calcolo con modelli locali. Lo riconsideriamo se il volume di entità cresce oltre quello che DuckDB gestisce bene.
+
+---
+
+# Quant Knowledge Graph
+
+Secondo livello dello stesso database: non *cosa succede nel mercato*, ma *come si fa analisi quantitativa*. Contiene concetti, metodi (con formula, parametri, ipotesi ed errori tipici), fenomeni, risultati empirici, errori metodologici e competenze, ognuno collegato alla pagina esatta della fonte. Schema: `kg/quant_schema.sql`.
+
+## Nodi e relazioni
+
+| Nodo | Esempio | Scheda |
+|---|---|---|
+| `concept` | Clustering della volatilità | Definizione |
+| `method` | HAR-RV, Deflated Sharpe, HRP | Formula LaTeX, parametri, input/output, ipotesi, failure mode, funzione che lo implementa |
+| `phenomenon` | Momentum time-series | Descrizione, classi di asset |
+| `claim` | "TSMOM ha Sharpe positivo su 58 futures, 1985–2009" | Effetto, campione, periodo, frequenza, replicato sì/no |
+| `pitfall` | Look-ahead bias | Come si rileva, come si mitiga |
+| `skill` | Econometria delle serie storiche | Livello, quante volte è richiesta negli annunci ([SKILLS.md](research/SKILLS.md)) |
+
+Relazioni: `estimates`, `assumes`, `extends`, `alternative_to`, `special_case_of`, `supports`, `contradicts`, `replicates`, `requires_skill`, `prerequisite_of`, `affects`, `mitigates`, `used_by_agent`, `implemented_in`.
+
+## Umano + AI: livelli di fiducia
+
+| Livello | Chi lo produce | Chi lo usa |
+|---|---|---|
+| **gold** | Estratto dall'AI e verificato da un umano (coda `q_review`) | Agenti, documentazione, codice |
+| **silver** | Estratto dall'AI con citazione e confidenza ≥ soglia | Agenti (citando la fonte) |
+| **bronze** | Proposto, non ancora controllato | Nessuno |
+
+## Pipeline
+
+1. **Selezione**: `kg/corpus_manifest.yaml`, solo fonti gratuite e legali, guidata dalle competenze richieste.
+2. **Download** in `corpus/` (escluso da git; i file non vengono ridistribuiti).
+3. **Conversione**, scegliendo la via più fedele:
+   - arXiv: versione HTML o sorgente LaTeX, formule esatte, nessun OCR;
+   - libri online: HTML;
+   - PDF nativi: Docling in locale (testo, tabelle, formule);
+   - scansioni: OCR in locale.
+4. **Controllo qualità**: pagine, quota di testo corrotto, resa delle formule.
+5. **Chunking per struttura**: sezione, definizione, teorema, equazione, tabella, con pagina di origine.
+6. **Estrazione** in JSON tipizzato, validato da schema; deduplica dei sinonimi; le contraddizioni restano entrambe con il loro contesto.
+7. **Revisione umana** dei nodi principali (gold).
+8. **Indici**: full-text, vettoriale, grafo.
+9. **Benchmark** (`q_benchmark`): domande con risposta e pagina verificate, per misurare se le risposte migliorano con il grafo.
+
+## Interfacce
+- **Agenti**: tool come `get_method("har_rv")` restituiscono una scheda compatta (formula, ipotesi, errori, fonti) invece di testo grezzo.
+- **Umani**: una pagina wiki per metodo generata dal grafo e un percorso di studio ordinato per prerequisiti.

@@ -4,6 +4,10 @@ model_tiers:
   fast: local-small       # e.g. a 7-14B open model on Ollama
   strong: local-large     # largest open model the hardware runs well
   provider: ollama        # swappable: any OpenAI/Anthropic-compatible endpoint
+ollama_models:            # pulled by `toro models pull`; choose sizes your GPU can run
+  fast: qwen3:8b
+  strong: qwen3:14b
+  embeddings: nomic-embed-text
 prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, reused across calls
 
 # MVP: only 3 LLM agents are active. The others keep their prompts and join one by one,

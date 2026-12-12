@@ -102,16 +102,21 @@ def _resolve_params(params: Mapping[str, Any] | None) -> dict[str, Any]:
     return resolved
 
 
-def _last_closed_positions(h4_index: pd.DatetimeIndex, d1_index: pd.DatetimeIndex) -> np.ndarray:
-    """For each H4 bar, index of the last D1 bar strictly before its day.
+def _last_closed_positions(
+    h4_index: pd.DatetimeIndex,
+    d1_index: pd.DatetimeIndex,
+    h4_bar: pd.Timedelta = pd.Timedelta(hours=4),
+    d1_bar: pd.Timedelta = pd.Timedelta(days=1),
+) -> np.ndarray:
+    """For each H4 bar, index of the last D1 bar that closed strictly before the H4 bar closed.
 
-    A daily bar is complete only after its day ends, so the D1 row with the
-    same calendar date as the H4 bar is excluded. This is what removes the
-    look-ahead in the regime filter and in ``2.5 * ATR(14, D1)``.
+    Timestamps are bar OPEN times (MT5 convention). Comparing close times instead of calendar
+    dates keeps this correct when bars are converted to UTC: a broker day that opens at
+    22:00 UTC on Sunday is still open during Monday's H4 bars and must not be used by them.
     """
-    h4_days = h4_index.normalize().asi8
-    d1_days = d1_index.normalize().asi8
-    return np.searchsorted(d1_days, h4_days, side="left") - 1
+    h4_close = (h4_index + h4_bar).asi8
+    d1_close = (d1_index + d1_bar).asi8
+    return np.searchsorted(d1_close, h4_close, side="left") - 1
 
 
 def _take_last_closed(series: pd.Series, positions: np.ndarray) -> np.ndarray:

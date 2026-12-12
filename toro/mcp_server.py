@@ -62,12 +62,24 @@ def kg_query(sql: str) -> list[dict]:
 
 @mcp.tool()
 def search_chunks(text: str, limit: int = 10) -> list[dict]:
-    """Keyword search in the converted corpus (title, section, page, excerpt)."""
-    like = f"%{text}%"
-    return _rows(
-        "SELECT c.chunk_id, s.title, c.section_path, c.page_from, substr(c.text_md, 1, 400) AS excerpt "
-        "FROM q_chunk c JOIN q_source s USING (source_id) WHERE c.text_md ILIKE ? LIMIT ?",
-        [like, min(limit, 50)])
+    """Search the converted books and papers. Words may be split by spaces or line breaks.
+    Returns title, section, page and an excerpt around the match."""
+    import re
+
+    words = [re.escape(w) for w in text.split() if w]
+    if not words:
+        return []
+    pattern = r"(?i)" + r"[\s\-]+".join(words)
+    rows = _rows("SELECT c.chunk_id, s.title, c.section_path, c.page_from, c.text_md "
+                 "FROM q_chunk c JOIN q_source s USING (source_id) "
+                 "WHERE regexp_matches(c.text_md, ?) LIMIT ?", [pattern, min(limit, 50)])
+    rx = re.compile(pattern[4:], re.I)
+    for r in rows:
+        body = r.pop("text_md")
+        m = rx.search(body)
+        i = m.start() if m else 0
+        r["excerpt"] = " ".join(body[max(0, i - 150): i + 300].split())
+    return rows
 
 
 @mcp.tool()

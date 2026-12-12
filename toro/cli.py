@@ -172,6 +172,38 @@ def kg_ingest(only: list[str] = typer.Option(None, "--only")) -> None:
         con.close()
 
 
+@kg_app.command("sources")
+def kg_sources() -> None:
+    """Documents loaded in the KG with pages and chunks."""
+    from toro.kg.db import connect
+
+    con = connect(read_only=True)
+    try:
+        rows = con.execute("SELECT s.source_id, s.title, s.route, count(c.chunk_id), max(c.page_to) "
+                           "FROM q_source s LEFT JOIN q_chunk c USING (source_id) GROUP BY ALL ORDER BY 1").fetchall()
+    finally:
+        con.close()
+    table = Table("Id", "Title", "Version", "Chunks", "Pages")
+    for sid, title, route, n, pages in rows:
+        table.add_row(sid, title[:50], (route or "").split(":")[-1], str(n), str(pages or ""))
+    console.print(table)
+
+
+@kg_app.command("search")
+def kg_search(text: str, limit: int = typer.Option(8, help="Max results")) -> None:
+    """Keyword search in the converted books and papers (shows source and page)."""
+    from toro.mcp_server import search_chunks
+
+    rows = search_chunks(text, limit)
+    if not rows:
+        console.print(f"[yellow]No results for '{text}'[/]")
+        return
+    for r in rows:
+        snippet = r["excerpt"]
+        console.print(f"[bold]{r['title'][:60]}[/] [dim]p. {r['page_from']}[/]")
+        console.print(f"  {snippet}\n")
+
+
 @kg_app.command("viz")
 def kg_viz(open_browser: bool = typer.Option(True, "--open/--no-open")) -> None:
     """Interactive HTML view of the Quant KG (data/kg_view.html)."""

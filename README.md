@@ -124,6 +124,7 @@ Linux/macOS (solo ricerca e knowledge graph): `./install.sh --with-kg --with-oll
 | `toro models pull` | Scarica i modelli locali indicati in `config/routing.yaml` |
 | `toro llm status` / `set-key` / `test` | Provider LLM, chiavi nel gestore credenziali del sistema, chiamata di prova |
 | `toro kg fetch` / `convert` / `ingest` | Scarica libri e paper gratuiti, li converte in Markdown, li carica nel grafo |
+| `toro kg sources` / `toro kg search "testo"` | Documenti caricati / ricerca nei libri e paper con fonte e pagina |
 | `toro kg viz` | Vista interattiva del knowledge graph nel browser |
 | `toro mcp` | Server MCP per Claude Code e OpenCode (vedi [LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md)) |
 | `toro repo check` | Verifica citazioni, prompt, routing e schemi |

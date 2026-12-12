@@ -125,6 +125,19 @@ Relazioni: `estimates`, `assumes`, `extends`, `alternative_to`, `special_case_of
 8. **Indici**: full-text, vettoriale, grafo.
 9. **Benchmark** (`q_benchmark`): domande con risposta e pagina verificate, per misurare se le risposte migliorano con il grafo.
 
+## Conversione veloce, poi profonda
+
+| Passata | Strumento | Velocità | Cosa estrae | Quando |
+|---|---|---|---|---|
+| **Fast** (`toro kg convert`) | pypdfium2 (testo dei PDF), parser HTML della libreria standard | Secondi per un libro di 800 pagine | Testo con numeri di pagina | Sempre, subito: tutto il corpus diventa cercabile |
+| **Deep** (`toro kg convert --deep`) | Docling in locale | Minuti per libro su CPU | Struttura, titoli, tabelle; formule con `--formulas` | Dopo, in background, in parallelo (`--workers`), riprende da dove si era fermata |
+
+Ottimizzazioni: OCR acceso solo dove il controllo qualità segnala testo mancante (`needs_ocr`), documenti già convertiti saltati, un documento difettoso non blocca il lotto, `ingest` usa la versione deep quando esiste. Per i paper arXiv viene scaricato anche il sorgente LaTeX, per avere le formule esatte nella fase di estrazione.
+
+## Vista grafica
+`toro kg viz` genera `data/kg_view.html` e lo apre nel browser: nodi colorati per tipo (fonti, competenze, metodi, concetti, risultati, errori metodologici), bordo spesso per i nodi gold, ricerca, scheda completa al clic. Finché l'estrazione non ha prodotto nodi, mostra fonti e competenze.
+
 ## Interfacce
+- **Claude Code / OpenCode**: server MCP (`toro mcp`) con ricerca, schede e revisione dei nodi, vedi [LLM_PROVIDERS.md](LLM_PROVIDERS.md).
 - **Agenti**: tool come `get_method("har_rv")` restituiscono una scheda compatta (formula, ipotesi, errori, fonti) invece di testo grezzo.
 - **Umani**: una pagina wiki per metodo generata dal grafo e un percorso di studio ordinato per prerequisiti.

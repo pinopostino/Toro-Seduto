@@ -15,10 +15,12 @@ repo_app = typer.Typer(help="Repository checks.", no_args_is_help=True)
 mt5_app = typer.Typer(help="MetaTrader 5 tools (read-only).", no_args_is_help=True)
 kg_app = typer.Typer(help="Knowledge graph.", no_args_is_help=True)
 models_app = typer.Typer(help="Local LLM models (Ollama).", no_args_is_help=True)
+llm_app = typer.Typer(help="LLM providers, API keys and budget.", no_args_is_help=True)
 app.add_typer(repo_app, name="repo")
 app.add_typer(mt5_app, name="mt5")
 app.add_typer(kg_app, name="kg")
 app.add_typer(models_app, name="models")
+app.add_typer(llm_app, name="llm")
 console = Console()
 STYLE = {"ok": "green", "warn": "yellow", "fail": "red"}
 
@@ -42,6 +44,14 @@ def doctor(mt5: bool = typer.Option(False, "--mt5", help="Also connect to the MT
     console.print(table)
     if any(s == "fail" for s, _, _ in results):
         raise typer.Exit(1)
+
+
+@app.command("mcp")
+def mcp_serve() -> None:
+    """Run the MCP server (stdio) for Claude Code / OpenCode. Not meant to be run by hand."""
+    from toro.mcp_server import serve
+
+    serve()
 
 
 @repo_app.command("check")
@@ -90,19 +100,184 @@ def kg_stats() -> None:
     console.print(table)
 
 
+def _docs(only: list[str] | None, include_unverified: bool):
+    from toro.kg.corpus import load_manifest
+
+    docs = load_manifest()
+    if only:
+        docs = [d for d in docs if d["id"] in only]
+    elif not include_unverified:
+        docs = [d for d in docs if d["status"] == "verified"]
+    return docs
+
+
+@kg_app.command("fetch")
+def kg_fetch(only: list[str] = typer.Option(None, "--only", help="Document id(s) from kg/corpus_manifest.yaml"),
+             include_unverified: bool = typer.Option(False, help="Also fetch documents marked to_verify"),
+             force: bool = typer.Option(False, help="Download again")) -> None:
+    """Download corpus documents into corpus/ (git-ignored)."""
+    from toro.kg.corpus import fetch_doc
+
+    for d in _docs(only, include_unverified):
+        try:
+            msg = fetch_doc(d, force=force)
+            style = "yellow" if msg.startswith(("MANUAL", "NO ")) else "green"
+        except Exception as e:  # network errors, non-PDF answers
+            msg, style = f"error: {e.__class__.__name__}: {str(e)[:100]}", "red"
+        console.print(f"[{style}]{d['id']:18}[/] {msg}")
+
+
+@kg_app.command("convert")
+def kg_convert(only: list[str] = typer.Option(None, "--only"),
+               deep: bool = typer.Option(False, "--deep", help="Docling layout/tables pass (slow, needs -WithKG)"),
+               workers: int = typer.Option(2, help="Parallel processes for --deep"),
+               formulas: bool = typer.Option(False, help="--deep: also recognise formulas (much slower)"),
+               force: bool = typer.Option(False)) -> None:
+    """Convert downloaded documents to Markdown: fast text pass, or --deep Docling pass."""
+    from toro.kg.corpus import CORPUS, convert_deep, convert_fast
+
+    ids = [d["id"] for d in _docs(only, True) if (CORPUS / d["id"]).exists()]
+    if deep:
+        for r in convert_deep(ids, workers=workers, formulas=formulas, force=force):
+            console.print(f"{r['id']:18} {r['status']} {r.get('seconds', '')}{'s' if 'seconds' in r else ''}")
+        return
+    table = Table("Doc", "Pages", "Chars/page", "Garbled", "Needs OCR")
+    for i in ids:
+        r = convert_fast(i)
+        if r["status"] == "ok":
+            table.add_row(i, str(r["pages"]), str(r["chars_per_page"]), f"{r['garbled_ratio']:.4f}",
+                          "[yellow]yes[/]" if r["needs_ocr"] else "no")
+    console.print(table)
+
+
+@kg_app.command("ingest")
+def kg_ingest(only: list[str] = typer.Option(None, "--only")) -> None:
+    """Load converted documents into the KG (q_source, q_chunk). Uses deep.md when present."""
+    from toro.kg.corpus import ingest
+    from toro.kg.db import connect, init
+
+    init()
+    con = connect()
+    try:
+        total = 0
+        for d in _docs(only, True):
+            r = ingest(d, con)
+            if r["status"] == "ok":
+                total += r["chunks"]
+                console.print(f"[green]{d['id']:18}[/] {r['chunks']} chunks from {r['from']}")
+            elif r["status"] != "not converted":
+                console.print(f"[yellow]{d['id']:18}[/] {r['status']}")
+        console.print(f"Total: {total} chunks")
+    finally:
+        con.close()
+
+
+@kg_app.command("viz")
+def kg_viz(open_browser: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Interactive HTML view of the Quant KG (data/kg_view.html)."""
+    import webbrowser
+
+    from toro.kg.db import connect, init
+    from toro.kg.viz import build
+
+    init()
+    con = connect(read_only=True)
+    try:
+        out, n, e = build(con)
+    finally:
+        con.close()
+    console.print(f"[green]OK[/]: {out.relative_to(ROOT)} ({n} nodes, {e} edges)")
+    if open_browser:
+        webbrowser.open(out.as_uri())
+
+
 @models_app.command("pull")
 def models_pull() -> None:
-    """Download the local models listed in config/routing.yaml (needs Ollama)."""
-    cfg = yaml.safe_load((CONFIG / "routing.yaml").read_text(encoding="utf-8"))
-    models = sorted(set((cfg.get("ollama_models") or {}).values()))
+    """Download the Ollama models used in config/routing.yaml (llm.tiers)."""
+    from toro.llm.client import load_config
+
+    cfg = load_config()
+    models = set()
+    for target in (cfg.get("tiers") or {}).values():
+        for t in (target, target.get("fallback") or {}):
+            if t.get("provider") == "ollama":
+                models.add(t["model"])
     if not models:
-        console.print("[yellow]No ollama_models in config/routing.yaml[/]")
+        console.print("[yellow]No Ollama models in config/routing.yaml llm.tiers[/]")
         raise typer.Exit(1)
-    for m in models:
+    for m in sorted(models):
         console.print(f"Pulling {m} ...")
         if subprocess.call(["ollama", "pull", m]) != 0:
             console.print(f"[red]Failed: {m}. Is Ollama installed and running?[/]")
             raise typer.Exit(1)
+
+
+@llm_app.command("status")
+def llm_status() -> None:
+    """Show tiers, providers, credential status (masked) and today's spend."""
+    from toro.llm import budget
+    from toro.llm.client import load_config
+    from toro.llm.secrets import get_key, masked
+
+    cfg = load_config()
+    table = Table("Tier", "Provider", "Model", "Fallback", "Credentials")
+    for tier, target in (cfg.get("tiers") or {}).items():
+        pname = target["provider"]
+        ptype = (cfg.get("providers") or {}).get(pname, {}).get("type", "?")
+        if ptype == "ollama":
+            cred = "local, none needed"
+        elif ptype == "anthropic":
+            key, origin = get_key("anthropic")
+            cred = f"{origin}: {masked(key)}" if key else "ant auth login profile, if any"
+        else:
+            key, origin = get_key((cfg["providers"][pname]).get("key_name", pname))
+            cred = f"{origin}: {masked(key)}"
+        fb = target.get("fallback")
+        table.add_row(tier, pname, target["model"], f"{fb['provider']}:{fb['model']}" if fb else "-", cred)
+    console.print(table)
+    console.print(f"Spent today: ${budget.spent_today():.4f} of ${cfg.get('daily_budget_usd', 0):.2f}")
+
+
+@llm_app.command("set-key")
+def llm_set_key(provider: str = typer.Argument(..., help="anthropic | openai_compat | <key_name>")) -> None:
+    """Store an API key in the OS credential store (typed hidden, never written to disk in clear)."""
+    from toro.llm.secrets import set_key
+
+    value = typer.prompt(f"API key for {provider}", hide_input=True)
+    if len(value.strip()) < 8:
+        console.print("[red]That does not look like an API key.[/]")
+        raise typer.Exit(1)
+    set_key(provider, value)
+    console.print(f"[green]Saved[/] in the OS credential store (service 'toro-seduto', name '{provider}').")
+
+
+@llm_app.command("delete-key")
+def llm_delete_key(provider: str) -> None:
+    """Remove a stored API key."""
+    from toro.llm.secrets import delete_key
+
+    console.print("[green]Deleted[/]" if delete_key(provider) else "[yellow]No stored key[/]")
+
+
+@llm_app.command("test")
+def llm_test(tier: str = typer.Option("fast", help="Tier to test: fast | strong")) -> None:
+    """Send one tiny request and report model, tokens, cost and latency."""
+    import time
+
+    from toro.llm import complete
+    from toro.llm.errors import LLMError
+
+    start = time.perf_counter()
+    try:
+        r = complete(tier, system="You are a connectivity test. Reply with JSON only.",
+                     user='Return {"ok": true}.', json_mode=True)
+    except LLMError as e:
+        console.print(f"[red]{e.__class__.__name__}[/]: {e}")
+        raise typer.Exit(1)
+    console.print(f"[green]OK[/] {r.provider}:{r.model}{' (fallback)' if r.fallback_used else ''} | "
+                  f"{r.input_tokens} in / {r.output_tokens} out | ${r.cost_usd:.5f} | "
+                  f"{time.perf_counter() - start:.1f}s")
+    console.print(r.text.strip()[:200])
 
 
 if __name__ == "__main__":

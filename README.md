@@ -7,7 +7,7 @@
 ![Mode](https://img.shields.io/badge/mode-paper%20%2F%20shadow-555)
 ![Cost](https://img.shields.io/badge/running%20cost-zero-555)
 
-[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [MetaTrader 5](docs/MT5_INTEGRATION.md) · [Setup MT5](docs/SETUP_MT5.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
+[Architettura](docs/ARCHITECTURE.md) · [Knowledge Graph](docs/KNOWLEDGE_GRAPH.md) · [Agenti](agents/) · [Regole](knowledge/RULES.md) · [MetaTrader 5](docs/MT5_INTEGRATION.md) · [Setup MT5](docs/SETUP_MT5.md) · [Modelli LLM](docs/LLM_PROVIDERS.md) · [Fonti dati](docs/DATA_SOURCES.md) · [Libreria di ricerca](docs/research/LIBRARY.md) · [Piano](PLAN.md) · [Sicurezza](SECURITY.md)
 
 ---
 
@@ -28,7 +28,7 @@ Gli agenti non generano trade e non possono aumentare l'esposizione: possono sol
 | Doppia serratura sul rischio | `config/risk.yaml` controllato prima e dopo gli agenti; kill-switch, governor, approvazione umana sopra soglia |
 | Valutazione onesta | Gate statistici sulle strategie (Deflated Sharpe, PBO, CV purgata); shadow mode e ablation sugli agenti contro una baseline solo quant |
 | Tutto provato su MetaTrader 5 | Backtest con i costi reali del broker, test di parità nello Strategy Tester, conto demo prima del reale |
-| Costo zero | Solo API gratuite, modelli open in locale (Ollama), storage embedded (DuckDB) |
+| Costo zero di default | API gratuite, modelli open in locale (Ollama), storage embedded (DuckDB); API key a pagamento opzionali, con tetto di spesa |
 
 ## Architettura
 
@@ -93,6 +93,7 @@ docs/
   ARCHITECTURE.md       architettura a livelli
   KNOWLEDGE_GRAPH.md    modello dei dati, ingestione, retrieval ibrido, memoria episodica
   MT5_INTEGRATION.md    collegamento a MetaTrader 5, modalità di test, rischio → lotti
+  LLM_PROVIDERS.md      modelli locali, API key, tetto di spesa, server MCP
   DATA_SOURCES.md       fonti dati gratuite e loro utilizzo
   research/LIBRARY.md   93 paper e libri gratuiti, ciascuno collegato all'agente che lo usa
   research/SKILLS.md    competenze richieste dalle società quantitative (18 annunci)
@@ -121,6 +122,10 @@ Linux/macOS (solo ricerca e knowledge graph): `./install.sh --with-kg --with-oll
 | `toro mt5 check` | Diagnostica in sola lettura del conto e dei simboli MT5 |
 | `toro kg init` / `toro kg stats` | Crea il knowledge graph / mostra il numero di righe per tabella |
 | `toro models pull` | Scarica i modelli locali indicati in `config/routing.yaml` |
+| `toro llm status` / `set-key` / `test` | Provider LLM, chiavi nel gestore credenziali del sistema, chiamata di prova |
+| `toro kg fetch` / `convert` / `ingest` | Scarica libri e paper gratuiti, li converte in Markdown, li carica nel grafo |
+| `toro kg viz` | Vista interattiva del knowledge graph nel browser |
+| `toro mcp` | Server MCP per Claude Code e OpenCode (vedi [LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md)) |
 | `toro repo check` | Verifica citazioni, prompt, routing e schemi |
 
 ## Strategia iniziale

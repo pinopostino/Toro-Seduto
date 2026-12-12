@@ -9,6 +9,8 @@ Toro Seduto muove soldi veri. La sicurezza è una feature, non un dettaglio.
 | News false / manipolazione | Burst di account nuovi, domini typosquat, omoglifi | Sanitizzazione Unicode/HTML, registro delle fonti, gerarchia T1–T4, cap di size |
 | Agente compromesso o che allucina | Un agente "approva" con prove inventate | Ogni claim ha un `ev_id` verificato da AUDITOR; gli agenti non possono aumentare la size |
 | Furto delle credenziali | Leak di `.env` | Password di trading MT5 solo all'adapter di esecuzione; ingestione e monitoraggio usano la **password investor** (sola lettura); conto demo fino ai gate; gli LLM non hanno credenziali né internet |
+| Furto o abuso di API key LLM | Chiave copiata, spesa fuori controllo | Chiavi nel gestore credenziali del sistema (`toro llm set-key`), mai in chiaro su disco né nei log; tetto di spesa giornaliero con ripiego sul modello locale |
+| Abuso del server MCP | Un client MCP che modifica il grafo | Strumenti in sola lettura, query SQL limitate a SELECT; l'unica scrittura (`review_node`) è la revisione umana e non esistono strumenti che inviano ordini |
 | Broker inaffidabile | Requote, spread anomali, insolvenza | Broker regolamentato, controllo del prezzo contro una seconda fonte, margin level minimo, capitale live ridotto |
 | Bug che fa overtrading | Loop di ordini | Governor (max trade/giorno, cooldown), kill-switch su errori API ripetuti |
 | Overfitting spacciato per edge | Backtest "perfetto" | Gate statistici V1–V12 + trial log obbligatorio |

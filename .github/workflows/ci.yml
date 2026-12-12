@@ -17,3 +17,14 @@ jobs:
         run: |
           pip install --quiet pyyaml
           python -c "import yaml,glob; [yaml.safe_load(open(f)) for f in glob.glob('config/*.yaml')]; print('yaml ok')"
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: pip install --quiet -e ".[dev]"
+      - name: Unit tests
+        run: pytest -q

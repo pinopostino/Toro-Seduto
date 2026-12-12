@@ -63,6 +63,22 @@ def run(connect_mt5: bool = False) -> list[tuple[str, str, str]]:
     except OSError:
         add(WARN, "Ollama", f"not reachable at {host} (needed for agents, not for MT5 checks)")
 
+    try:
+        from toro.llm.client import load_config
+        from toro.llm.secrets import get_key
+
+        cfg = load_config()
+        uses = {(cfg.get("providers") or {}).get(t["provider"], {}).get("type") for t in (cfg.get("tiers") or {}).values()}
+        if "anthropic" in uses:
+            key, origin = get_key("anthropic")
+            if origin == "env":
+                add(WARN, "Anthropic credentials", "from environment variable: prefer `toro llm set-key anthropic`")
+            else:
+                add(OK, "Anthropic credentials", "OS credential store" if key else "using `ant auth login` profile if present")
+        add(OK, "LLM tiers", ", ".join(f"{k}={v['provider']}:{v['model']}" for k, v in (cfg.get("tiers") or {}).items()))
+    except Exception as e:  # config problems are reported, not fatal
+        add(FAIL, "LLM config", str(e)[:80])
+
     if KG_DB.exists():
         add(OK, "knowledge graph", str(KG_DB.relative_to(ROOT)))
     else:

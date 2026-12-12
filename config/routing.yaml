@@ -1,13 +1,26 @@
-# Who runs when, on which model tier, with which budget. CAPO reads this; code enforces it.
-# Constraint: zero cost. Default provider = local open models via Ollama. Model-agnostic by design.
-model_tiers:
-  fast: local-small       # e.g. a 7-14B open model on Ollama
-  strong: local-large     # largest open model the hardware runs well
-  provider: ollama        # swappable: any OpenAI/Anthropic-compatible endpoint
-ollama_models:            # pulled by `toro models pull`; choose sizes your GPU can run
-  fast: qwen3:8b
-  strong: qwen3:14b
-  embeddings: nomic-embed-text
+# Who runs when, on which model, with which budget. CAPO reads this; code enforces it.
+# Default = zero cost: local open models via Ollama. Cloud providers are opt-in per person.
+llm:
+  daily_budget_usd: 1.00          # paid providers stop for the day when reached (then fallback)
+  providers:
+    ollama:
+      type: ollama
+      base_url_env: OLLAMA_HOST    # default http://localhost:11434
+    anthropic:
+      type: anthropic              # credentials: `ant auth login` or `toro llm set-key anthropic`
+    openai_compat:
+      type: openai_compatible      # OpenRouter, Groq, Gemini (OpenAI mode), LM Studio, vLLM...
+      base_url: https://openrouter.ai/api/v1
+      key_name: openai_compat      # `toro llm set-key openai_compat`
+      # price_per_mtok: [0.0, 0.0] # set for paid models so the budget guard can count
+  tiers:
+    fast:   {provider: ollama, model: "qwen3:8b"}
+    strong: {provider: ollama, model: "qwen3:14b"}
+    embeddings: {provider: ollama, model: nomic-embed-text}
+  # Example: Claude for the judgement tier, local model if no key / budget reached / API down
+  # strong: {provider: anthropic, model: claude-opus-5-5, effort: medium,
+  #          fallback: {provider: ollama, model: "qwen3:14b"}}
+
 prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, reused across calls
 
 # MVP: only 3 LLM agents are active. The others keep their prompts and join one by one,

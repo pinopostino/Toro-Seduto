@@ -9,5 +9,6 @@ Ogni file registra una decisione: il contesto, le opzioni considerate, la scelta
 | [0003](0003-esecuzione-run-once.md) | Il runner gira un passaggio per volta, lanciato dall'Utilità di pianificazione, con sei garanzie in più | Proposta |
 | [0004](0004-prova-del-vantaggio.md) | La prova del vantaggio si divide in tre affermazioni con tre fonti di evidenza | Proposta |
 | [0005](0005-agenti-congelati.md) | Gli agenti restano fermi finché il motore non supera due condizioni misurabili | Proposta |
+| [0006](0006-guardie-chiuse-per-costruzione.md) | La decisione finale sugli agenti è una funzione che non può salire: ciò che non si legge da un gate vale zero | Proposta |
 
-Le prove a sostegno sono in [`../reviews/2026-12-12-architecture-review.md`](../reviews/2026-12-12-architecture-review.md).
+Le prove a sostegno sono in [`../reviews/2026-12-12-architecture-review.md`](../reviews/2026-12-12-architecture-review.md) (ADR 0001–0005) e in [`../reviews/2026-12-12-guards-validation-review.md`](../reviews/2026-12-12-guards-validation-review.md) (ADR 0006).

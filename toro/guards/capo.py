@@ -12,6 +12,9 @@ import re
 _REDUCE_RE = re.compile(r"^REDUCE\((0?\.\d+)\)$")
 _DELAY_RE = re.compile(r"^DELAY\((\d+)\)$")
 _GATE_AGENTS = ("DATA_QA", "SENTINEL", "RISK")
+_KNOWN_VERDICT_RE = re.compile(
+    r"^(APPROVE|VETO|ABSTAIN|REDUCE\((0?\.\d+)\)|DELAY\(\d+\)|EXIT\((0?\.\d+|1)\))$"
+)
 
 
 def _verdict(report: dict) -> str:
@@ -102,10 +105,17 @@ def decide(audited_reports: list[dict], engine_size: float, required_agents: lis
     # §1 line 7: missing required agent vetoes before any §2 rule applies.
     present = {str(report.get("agent", "")) for report in effective}
     missing = [agent for agent in (required_agents or []) if agent not in present]
-    if missing:
+    # A gate agent whose report was invalidated, or whose verdict is not in the schema, is an unreadable
+    # gate: treat it like a missing one. Uses the reports as received, before rule 2 rewrites them.
+    broken = [
+        r for r in reports
+        if str(r.get("agent", "")) in _GATE_AGENTS
+        and (_is_invalidated(r) or not _KNOWN_VERDICT_RE.fullmatch(_verdict(r)))
+    ]
+    if missing or broken:
         return {
             "verdict": "VETO",
-            "final_size": final_size,
+            "final_size": 0.0,
             "decision_path": [],
             "reason": "incomplete dossier",
         }
@@ -149,6 +159,9 @@ def decide(audited_reports: list[dict], engine_size: float, required_agents: lis
     # A REDUCE(0.5) verdict from rule 3/6 means "at most half of engine_size".
     if verdict == "REDUCE(0.5)":
         final_size = min(final_size, 0.5 * engine)
+    # No order is sent on VETO or DELAY: the size returned must say so.
+    if verdict == "VETO" or verdict.startswith("DELAY("):
+        final_size = 0.0
 
     return {
         "verdict": verdict,

@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 _REQUIRED_COLUMNS = ("open", "high", "low", "close", "spread")
+_NEW_YORK = "America/New_York"
 
 
 def _bar_duration(timeframe: str) -> timedelta:
@@ -45,14 +46,16 @@ def _to_utc(ts: pd.Timestamp) -> pd.Timestamp:
 
 
 def _weekend_overlap(start: pd.Timestamp, end: pd.Timestamp) -> timedelta:
-    """Time in [start, end) that falls inside Fri 21:00 -> Sun 21:00 UTC."""
+    """Time in [start, end) inside the forex weekend: Friday 17:00 -> Sunday 17:00 New York time."""
     if end <= start:
         return timedelta(0)
     total = timedelta(0)
-    monday = (start - timedelta(days=start.weekday())).normalize() - timedelta(days=7)
-    while monday <= end + timedelta(days=7):
-        friday_close = monday + timedelta(days=4, hours=21)
-        sunday_open = monday + timedelta(days=6, hours=21)
+    wall = start.tz_convert(_NEW_YORK).tz_localize(None)
+    monday = (wall - timedelta(days=wall.weekday())).normalize() - timedelta(days=7)
+    last = end.tz_convert(_NEW_YORK).tz_localize(None) + timedelta(days=7)
+    while monday <= last:
+        friday_close = (monday + timedelta(days=4, hours=17)).tz_localize(_NEW_YORK).tz_convert("UTC")
+        sunday_open = (monday + timedelta(days=6, hours=17)).tz_localize(_NEW_YORK).tz_convert("UTC")
         lo, hi = max(start, friday_close), min(end, sunday_open)
         if hi > lo:
             total += hi - lo

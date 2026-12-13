@@ -133,6 +133,17 @@ def test_data_qa_fx_weekend_is_not_a_gap() -> None:
     assert "gap" in check_bars(df, "H4", now, market="crypto")
 
 
+def test_data_qa_autumn_clock_change_weekend_is_not_a_gap() -> None:
+    # D13: US fall-back weekend 2025 — forex closes Fri 17:00 New York (21:00 UTC,
+    # DST still on) and reopens Sun 17:00 New York (22:00 UTC, standard time).
+    pre = pd.date_range(end="2025-10-31 17:00", periods=10, freq="4h", tz="UTC")
+    post = pd.date_range(start="2025-11-02 22:00", periods=10, freq="4h", tz="UTC")
+    df = make_bars(pre.append(post))
+    now = df.index[-1] + pd.Timedelta(hours=4)
+    assert "gap" not in check_bars(df, "H4", now, market="fx")
+    assert "gap" in check_bars(df, "H4", now, market="crypto")
+
+
 def test_data_qa_huge_jump() -> None:
     df = make_bars(last_jump=10.0)
     now = df.index[-1] + pd.Timedelta(hours=4)
@@ -264,7 +275,7 @@ def test_capo_two_reduce_factors_hit_floor() -> None:
     reports[2] = capo_report("NEWS", "REDUCE(0.5)")
     reports.append(capo_report("QUANT", "REDUCE(0.5)"))
     out = decide(reports, 1.0, ALL_AGENTS)
-    assert out["final_size"] == pytest.approx(0.25)
+    assert out["final_size"] == 0.0
     assert out["verdict"] == "VETO"
     assert 4 in out["decision_path"]
 
@@ -327,3 +338,54 @@ def test_capo_final_size_never_exceeds_engine_size(verdict: str) -> None:
     out = decide(reports, 1.0, ALL_AGENTS)
     assert out["final_size"] <= 1.0
     assert out["final_size"] >= 0.0
+
+
+# D12 regression (docs/reviews/2026-12-12-guards-validation-review.md): a gate
+# veto that the auditor invalidates must veto, not approve at full size.
+D12_REQUIRED = ["DATA_QA", "SENTINEL", "NEWS", "DERIV", "RISK"]
+
+
+def _d12_others() -> list[dict]:
+    return [make_report(agent=a) for a in ("DATA_QA", "SENTINEL", "NEWS", "DERIV")]
+
+
+def test_capo_malformed_gate_vetoes_do_not_approve() -> None:
+    no_asof = make_dossier()
+    del no_asof["asof"]
+    cases: list[tuple[list[dict], dict]] = [
+        # RISK VETO canonicamente formato: controllo positivo.
+        (_d12_others() + [make_report(agent="RISK", verdict="VETO", confidence=0.9)], make_dossier()),
+        # Claim di 161 caratteri: l'auditor invalida, il veto non deve sparire.
+        (_d12_others() + [make_report(agent="RISK", verdict="VETO", confidence=0.9,
+                                      claims=[{"text": "x" * 161, "ev": ["e1"]}])], make_dossier()),
+        # Confidenza scritta come 85 invece di 0.85.
+        (_d12_others() + [make_report(agent="RISK", verdict="VETO", confidence=85)], make_dossier()),
+        # Verdetto "VETO." con punto finale.
+        (_d12_others() + [make_report(agent="RISK", verdict="VETO.", confidence=0.9)], make_dossier()),
+        # ev_id non presente nel dossier.
+        (_d12_others() + [make_report(agent="RISK", verdict="VETO", confidence=0.9,
+                                      claims=[{"text": "a claim", "ev": ["nope"]}])], make_dossier()),
+        # DATA_QA è codice e non ha claim con ev_id: il suo veto senza claim deve restare veto.
+        ([make_report(agent="DATA_QA", verdict="VETO", confidence=1.0, claims=[]),
+          make_report(agent="SENTINEL"), make_report(agent="NEWS"),
+          make_report(agent="DERIV"), make_report(agent="RISK")], make_dossier()),
+        # Dossier senza asof: ogni claim è respinto, i gate diventano illeggibili.
+        ([make_report(agent="DATA_QA"), make_report(agent="SENTINEL"),
+          make_report(agent="NEWS", verdict="VETO", confidence=0.9),
+          make_report(agent="DERIV"),
+          make_report(agent="RISK", verdict="VETO", confidence=0.9)], no_asof),
+    ]
+    for reports, dossier in cases:
+        out = decide(audit(dossier, reports)["reports"], 1.0, D12_REQUIRED)
+        assert out["verdict"] == "VETO"
+        assert out["final_size"] == 0.0
+
+
+def test_capo_veto_and_delay_report_zero_final_size() -> None:
+    base = [capo_report(a, "APPROVE") for a in ALL_AGENTS]
+    veto = [r if r["agent"] != "RISK" else capo_report("RISK", "VETO") for r in base]
+    assert decide(veto, 2.0, ALL_AGENTS)["final_size"] == 0.0
+    delay = base + [capo_report("NEWS", "DELAY(3)")]
+    assert decide(delay, 2.0, ALL_AGENTS)["final_size"] == 0.0
+    missing = [r for r in base if r["agent"] != "SENTINEL"]
+    assert decide(missing, 2.0, ALL_AGENTS)["final_size"] == 0.0

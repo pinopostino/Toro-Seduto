@@ -105,6 +105,8 @@ class MT5Client:
         df.index.name = "time_utc"
         return df[["open", "high", "low", "close", "tick_volume", "spread", "real_volume"]].astype(float)
 
-    def deals(self, since_server: pd.Timestamp, until_server: pd.Timestamp) -> list:
-        out = self.mt5.history_deals_get(since_server.to_pydatetime(), until_server.to_pydatetime())
+    def deals(self, since_server, until_server) -> list:
+        since = since_server.to_pydatetime() if hasattr(since_server, "to_pydatetime") else since_server
+        until = until_server.to_pydatetime() if hasattr(until_server, "to_pydatetime") else until_server
+        out = self.mt5.history_deals_get(since, until)
         return list(out) if out else []

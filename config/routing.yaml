@@ -24,24 +24,49 @@ llm:
       type: openai_compatible
       base_url: https://openrouter.ai/api/v1
       key_name: openrouter         # `toro llm set-key openrouter` or OPENROUTER_API_KEY in .env
-      timeout_s: 60                # a free model slower than this is skipped (next one tried)
+      timeout_s: 50                # a free model slower than this is skipped (next one tried)
       reasoning_effort: low        # free reasoning models otherwise think for minutes or run out of tokens
       free_pool:                   # model "free:*" = rotate over every free model (`toro llm free-models`)
-        max_tries: 3               # models tried per call before falling back (3 x 60s < 240s dossier budget)
+        max_tries: 2               # free models tried per call before moving to the next pool entry
         cache_hours: 24
+        cooldown_hours: 2          # a model that just failed (429, timeout, empty reply) goes last
         exclude: ["1.7b", "toolcall"]   # substrings of model ids to skip (too small / not chat models)
       # ":free" models are never counted against the budget; any other model is counted as paid.
+    groq:
+      type: openai_compatible      # free plan: per-model daily/minute limits; each model has its own quota
+      base_url: https://api.groq.com/openai/v1
+      key_name: groq               # free key: console.groq.com/keys -> `toro llm set-key groq` or GROQ_API_KEY
+      free: true
+      timeout_s: 40
+    deepseek:
+      type: openai_compatible      # PAID but very cheap; counted against daily_budget_usd (stops there)
+      base_url: https://api.deepseek.com
+      key_name: deepseek           # platform.deepseek.com -> `toro llm set-key deepseek` or DEEPSEEK_API_KEY
+      price_per_mtok: [0.30, 1.20] # conservative (input, output) USD per 1M tokens; check the official page
+      timeout_s: 60
+  # Model ids written as "pick:a,b,c" are resolved from the provider's own /models list (first match),
+  # so a renamed or retired model does not break the desk.
   tiers:
-    # Free cloud models first (no download), then Gemini, then local Ollama if installed.
+    # Several free providers in one pool: each agent starts on a different entry (spreads the load),
+    # entries that just failed go last for an hour, a missing key just skips that provider.
+    # Then the paid-but-cheap DeepSeek (budget-capped), then local Ollama if installed.
     # Free tiers may log or train on inputs: dossiers never contain account data (toro/agents/dossier.py).
     fast:
-      provider: openrouter
-      model: "free:*"
-      fallbacks: [{provider: gemini, model: "gemini-2.5-flash-lite"}, {provider: ollama, model: "qwen3:8b"}]
+      pool:
+        - {provider: openrouter, model: "free:*"}
+        - {provider: groq, model: "pick:gpt-oss-120b,llama-3.3-70b"}
+        - {provider: groq, model: "pick:llama-4,llama-3.3-70b,llama-3.1-8b"}
+        - {provider: groq, model: "pick:qwen3,kimi,gpt-oss-20b"}
+        - {provider: gemini, model: "pick:flash-lite,flash"}
+      fallbacks: [{provider: deepseek, model: "pick:deepseek-chat,flash,chat"}, {provider: ollama, model: "qwen3:8b"}]
     strong:
-      provider: openrouter
-      model: "free:*"
-      fallbacks: [{provider: gemini, model: "gemini-2.5-flash"}, {provider: ollama, model: "qwen3:14b"}]
+      pool:
+        - {provider: openrouter, model: "free:*"}
+        - {provider: groq, model: "pick:gpt-oss-120b,llama-3.3-70b"}
+        - {provider: groq, model: "pick:qwen3,kimi,llama-3.3-70b"}
+        - {provider: groq, model: "pick:llama-4,llama-3.3-70b"}
+        - {provider: gemini, model: "pick:gemini-3-flash,gemini-2.5-flash,flash"}
+      fallbacks: [{provider: deepseek, model: "pick:deepseek-chat,flash,chat"}, {provider: ollama, model: "qwen3:14b"}]
     embeddings: {provider: ollama, model: nomic-embed-text}
   agent_routing: {}               # optional per-agent override, e.g. NEWS: {provider: openrouter, model: "free:llama"}
   # Example: Claude for the judgement tier, local model if no key / budget reached / API down
@@ -58,8 +83,9 @@ code_only_in_mvp: [CAPO, AUDITOR, DATA_QA, SENTINEL]   # their rules implemented
 evaluation_mode: shadow   # shadow: verdicts recorded, not applied | live: verdicts applied
 agents_enabled: true      # `toro run` asks the agents about every entry the code gate allows (--no-agents to skip)
 agents:
-  fetch_evidence: true    # free sources, no key: GDELT news, Binance/Bybit funding+OI, Deribit DVOL
-  news_queries: {}        # override per symbol, GDELT syntax, e.g. XAUUSD: '("gold price" OR bullion)'
+  fetch_evidence: true    # free, no key: central-bank + media RSS, Google News, GDELT; Binance/Bybit/OKX; Deribit
+  news: {}                # per-symbol override of toro/agents/evidence.py NEWS, e.g.
+                          # XAUUSD: {keywords: [gold, bullion], query: '("gold price" OR bullion)'}
 
 dossier_budget:
   max_wall_seconds: 240   # timeout → VETO "incomplete dossier"

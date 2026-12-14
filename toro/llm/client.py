@@ -1,4 +1,5 @@
 """Tier-based LLM calls with budget guard and fallback (config/routing.yaml -> llm)."""
+import time
 from dataclasses import dataclass
 
 import yaml
@@ -59,20 +60,38 @@ def _call(cfg: dict, tier: str, target: dict, system: str, user: str, json_mode:
 
 
 def chain(target: dict) -> list[dict]:
-    """The target followed by its `fallback` (one) and `fallbacks` (list), in order."""
-    out = [target]
+    """Every model a tier may use, in config order: `pool` entries (or the target itself), then fallbacks."""
+    out = list(target.get("pool") or [target])
     if target.get("fallback"):
         out.append(target["fallback"])
     out.extend(target.get("fallbacks") or [])
     return out
 
 
+def ordered(target: dict, rotate: int = 0, health_path=None) -> list[dict]:
+    """Pool entries rotated by `rotate` (parallel agents start on different providers, spreading the
+    free-tier load), recently failing entries moved last; then fallbacks, in config order (paid last)."""
+    from toro.llm.providers import health_order
+
+    pool = list(target.get("pool") or [target])
+    if len(pool) > 1:
+        k = rotate % len(pool)
+        pool = pool[k:] + pool[:k]
+        keys = {f"{t['provider']}:{t['model']}": t for t in pool}
+        pool = [keys[k] for k in health_order(list(keys), float(target.get("cooldown_hours", 1)), path=health_path)]
+    rest = ([target["fallback"]] if target.get("fallback") else []) + list(target.get("fallbacks") or [])
+    return pool + rest
+
+
 def complete(tier: str, system: str, user: str, json_mode: bool = False, cfg: dict | None = None,
              target: dict | None = None, rotate: int = 0) -> LLMResult:
-    """Call the model configured for `tier` ('fast' | 'strong'), or `target` if given; walk the fallback chain.
+    """Call the model configured for `tier` ('fast' | 'strong'), or `target` if given.
 
-    `rotate` shifts the starting model of a free pool, so parallel agents use different free models.
+    Walks pool + fallbacks until one answers. A missing key just skips that provider. `rotate` shifts the
+    starting point, so parallel agents use different providers/free models.
     """
+    from toro.llm.providers import health_record
+
     load_env()
     cfg = cfg or load_config()
     target = target or (cfg.get("tiers") or {}).get(tier)
@@ -80,14 +99,20 @@ def complete(tier: str, system: str, user: str, json_mode: bool = False, cfg: di
         raise MissingKey(f"tier '{tier}' not defined in config/routing.yaml llm.tiers")
     errors: list[str] = []
     last: Exception | None = None
-    for i, t in enumerate(chain(target)):
+    in_pool = len(target.get("pool") or []) > 1
+    for i, t in enumerate(ordered(target, rotate)):
+        start = time.perf_counter()
         try:
             result = _call(cfg, tier, t, system, user, json_mode, rotate)
+            if in_pool:
+                health_record(f"{t['provider']}:{t['model']}", True, time.perf_counter() - start)
             result.fallback_used = i > 0
             return result
         except (MissingKey, BudgetExceeded, ProviderUnavailable) as e:
+            if in_pool and isinstance(e, ProviderUnavailable):
+                health_record(f"{t['provider']}:{t['model']}", False, time.perf_counter() - start, str(e))
             errors.append(f"{t.get('provider')}:{t.get('model')}: {e}")
             last = e
     if len(errors) == 1:
         raise last
-    raise last.__class__(" || ".join(errors)[:900])
+    raise last.__class__(" || ".join(errors)[:1200])

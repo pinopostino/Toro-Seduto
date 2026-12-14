@@ -2,30 +2,36 @@
 
 Ogni persona sceglie da sé come far girare gli agenti. I prompt non cambiano: cambia solo `config/routing.yaml` → `llm`.
 
-## 1. Modelli gratuiti in cloud (default, costo zero, nessun download)
-Gli agenti usano a rotazione **tutti i modelli gratuiti di OpenRouter** (quelli con id che finisce in `:free`). Se un modello è lento, saturo o non risponde, si passa al successivo; dopo `max_tries` tentativi si passa a Gemini e infine a Ollama, se installato.
+## 1. Più fornitori gratuiti insieme (default, costo zero, nessun download)
+Nessun piano gratuito è illimitato: ognuno ha tetti al minuto e al giorno. Per non restare mai senza modello, ogni livello (`fast`, `strong`) ha un **pool** di più fornitori:
+
+| Ordine | Fornitore | Costo | Chiave |
+|---|---|---|---|
+| pool | OpenRouter, tutti i modelli `:free` a rotazione | gratis | openrouter.ai/keys |
+| pool | Groq, tre modelli diversi (ognuno ha la sua quota) | gratis | console.groq.com/keys |
+| pool | Gemini (Google AI Studio) | gratis | aistudio.google.com |
+| riserva | DeepSeek | a pagamento, pochi centesimi al giorno, fermato dal tetto `daily_budget_usd` | platform.deepseek.com |
+| riserva | Ollama in locale | gratis | nessuna |
+
+Come funziona:
+- ogni agente parte da un fornitore diverso del pool, così il carico si divide;
+- un fornitore o un modello che risponde 429 (quota finita), va in timeout o restituisce una risposta vuota finisce in fondo alla coda per un'ora (due per i singoli modelli OpenRouter); lo stato è in `data/llm_free_health.json`;
+- un fornitore senza chiave viene saltato, quindi basta una chiave per partire; più chiavi = più capacità;
+- i nomi dei modelli scritti `pick:a,b,c` vengono scelti dalla lista `/models` del fornitore (primo che contiene `a`, poi `b`...), così un modello rinominato o ritirato non blocca niente.
 
 ```bat
-toro llm set-key openrouter     :: chiave gratuita da openrouter.ai/keys (oppure OPENROUTER_API_KEY nel .env)
-toro llm set-key gemini         :: facoltativa, riserva: chiave gratuita da aistudio.google.com (oppure GEMINI_API_KEY)
-toro llm free-models            :: elenca i modelli gratuiti disponibili oggi
-toro agents test                :: fa girare NEWS, DERIV e RISK su un dossier di prova
+toro llm set-key openrouter     :: oppure OPENROUTER_API_KEY nel .env
+toro llm set-key groq           :: oppure GROQ_API_KEY
+toro llm set-key gemini         :: oppure GEMINI_API_KEY
+toro llm set-key deepseek       :: facoltativa, a pagamento: oppure DEEPSEEK_API_KEY
+toro llm status                 :: pool, riserve e chiavi presenti
+toro agents test                :: prova completa su un dossier sintetico
 ```
 
-Configurazione in `config/routing.yaml`:
-```yaml
-llm:
-  tiers:
-    fast:   {provider: openrouter, model: "free:*",
-             fallbacks: [{provider: gemini, model: gemini-2.5-flash-lite}, {provider: ollama, model: "qwen3:8b"}]}
-  agent_routing:                  # facoltativo: un modello diverso per un agente
-    NEWS: {provider: openrouter, model: "free:gemma"}   # solo i modelli gratuiti con "gemma" nel nome
-```
-
-Cose da sapere sui piani gratuiti:
-- **Limiti:** OpenRouter limita le richieste ai modelli gratuiti (al minuto e al giorno). Con tre agenti e una decisione ogni 4 ore si resta molto sotto.
-- **Privacy:** alcuni modelli gratuiti registrano gli input o li usano per l'addestramento. Se OpenRouter risponde "No endpoints found matching your data policy", va abilitato l'uso dei modelli gratuiti nelle impostazioni privacy dell'account OpenRouter. Per questo il dossier **non contiene mai dati del conto**: niente login, server, saldo, equity o lotti, solo percentuali (controllo in `toro/agents/dossier.py`).
-- **Budget:** i modelli `:free` e i provider con `free: true` non vengono conteggiati nel tetto di spesa; qualsiasi altro modello cloud sì.
+Cose da sapere:
+- **Privacy:** alcuni piani gratuiti registrano gli input o li usano per l'addestramento. Se OpenRouter risponde "No endpoints found matching your data policy", va abilitato l'uso dei modelli gratuiti nelle impostazioni privacy dell'account. Il dossier **non contiene mai dati del conto** (niente login, server, saldo, equity o lotti; controllo in `toro/agents/dossier.py`).
+- **Budget:** i modelli `:free` e i provider con `free: true` non vengono conteggiati; DeepSeek sì, con un prezzo prudente in `price_per_mtok`.
+- I limiti dei piani gratuiti cambiano spesso: a dicembre 2026 Cerebras e GitHub Models risultano senza piano gratuito permanente e non sono inclusi.
 
 ## 2. Modello locale (facoltativo)
 ```bat

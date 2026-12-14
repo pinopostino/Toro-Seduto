@@ -67,18 +67,19 @@ def run(connect_mt5: bool = False) -> list[tuple[str, str, str]]:
         from toro.llm.client import load_config
         from toro.llm.secrets import get_key
 
+        from toro.llm.client import chain
+
         cfg = load_config()
-        uses = {(cfg.get("providers") or {}).get(t["provider"], {}).get("type") for t in (cfg.get("tiers") or {}).values()}
+        uses = {(cfg.get("providers") or {}).get(t["provider"], {}).get("type")
+                for v in (cfg.get("tiers") or {}).values() for t in chain(v)}
         if "anthropic" in uses:
             key, origin = get_key("anthropic")
             if origin == "env":
                 add(WARN, "Anthropic credentials", "from environment variable: prefer `toro llm set-key anthropic`")
             else:
                 add(OK, "Anthropic credentials", "OS credential store" if key else "using `ant auth login` profile if present")
-        add(OK, "LLM tiers", ", ".join(f"{k}={v['provider']}:{v['model']}" for k, v in (cfg.get("tiers") or {}).items()))
-        from toro.llm.client import chain
-
-        used = {t["provider"] for v in (cfg.get("tiers") or {}).values() if "provider" in v for t in chain(v)}
+        add(OK, "LLM tiers", ", ".join(f"{k}={len(chain(v))} models" for k, v in (cfg.get("tiers") or {}).items()))
+        used = {t["provider"] for v in (cfg.get("tiers") or {}).values() for t in chain(v)}
         for name in sorted(used):
             pcfg = (cfg.get("providers") or {}).get(name) or {}
             if pcfg.get("type") != "openai_compatible":

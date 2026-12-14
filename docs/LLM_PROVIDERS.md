@@ -10,6 +10,7 @@ Nessun piano gratuito è illimitato: ognuno ha tetti al minuto e al giorno. Per 
 | pool | OpenRouter, tutti i modelli `:free` a rotazione | gratis | openrouter.ai/keys |
 | pool | Groq, tre modelli diversi (ognuno ha la sua quota) | gratis | console.groq.com/keys |
 | pool | Gemini (Google AI Studio) | gratis | aistudio.google.com |
+| pool | NVIDIA API catalog, due modelli (Nemotron, Kimi) | gratis per prototipi, con limiti al minuto | build.nvidia.com |
 | riserva | DeepSeek | a pagamento, pochi centesimi al giorno, fermato dal tetto `daily_budget_usd` | platform.deepseek.com |
 | riserva | Ollama in locale | gratis | nessuna |
 
@@ -23,6 +24,7 @@ Come funziona:
 toro llm set-key openrouter     :: oppure OPENROUTER_API_KEY nel .env
 toro llm set-key groq           :: oppure GROQ_API_KEY
 toro llm set-key gemini         :: oppure GEMINI_API_KEY
+toro llm set-key nvidia         :: oppure NVIDIA_API_KEY
 toro llm set-key deepseek       :: facoltativa, a pagamento: oppure DEEPSEEK_API_KEY
 toro llm status                 :: pool, riserve e chiavi presenti
 toro agents test                :: prova completa su un dossier sintetico

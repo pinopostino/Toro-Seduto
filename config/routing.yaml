@@ -38,6 +38,12 @@ llm:
       key_name: groq               # free key: console.groq.com/keys -> `toro llm set-key groq` or GROQ_API_KEY
       free: true
       timeout_s: 40
+    nvidia:
+      type: openai_compatible      # NVIDIA API catalog: free for prototyping, rate-limited (idea from PR #10)
+      base_url: https://integrate.api.nvidia.com/v1
+      key_name: nvidia             # build.nvidia.com -> `toro llm set-key nvidia` or NVIDIA_API_KEY
+      free: true
+      timeout_s: 60
     deepseek:
       type: openai_compatible      # PAID but very cheap; counted against daily_budget_usd (stops there)
       base_url: https://api.deepseek.com
@@ -58,6 +64,8 @@ llm:
         - {provider: groq, model: "pick:llama-4,llama-3.3-70b,llama-3.1-8b"}
         - {provider: groq, model: "pick:qwen3,kimi,gpt-oss-20b"}
         - {provider: gemini, model: "pick:flash-lite,flash"}
+        - {provider: nvidia, model: "pick:nemotron-3.5-lightning,nemotron-3.5-super,nemotron-3-ultra"}
+        - {provider: nvidia, model: "pick:kimi,nemotron-3-ultra"}
       fallbacks: [{provider: deepseek, model: "pick:deepseek-chat,flash,chat"}, {provider: ollama, model: "qwen3:8b"}]
     strong:
       pool:
@@ -66,6 +74,8 @@ llm:
         - {provider: groq, model: "pick:qwen3,kimi,llama-3.3-70b"}
         - {provider: groq, model: "pick:llama-4,llama-3.3-70b"}
         - {provider: gemini, model: "pick:gemini-3-flash,gemini-2.5-flash,flash"}
+        - {provider: nvidia, model: "pick:nemotron-3-ultra,nemotron-3.5-super"}
+        - {provider: nvidia, model: "pick:kimi,nemotron-3.5-super"}
       fallbacks: [{provider: deepseek, model: "pick:deepseek-chat,flash,chat"}, {provider: ollama, model: "qwen3:14b"}]
     embeddings: {provider: ollama, model: nomic-embed-text}
   agent_routing: {}               # optional per-agent override, e.g. NEWS: {provider: openrouter, model: "free:llama"}

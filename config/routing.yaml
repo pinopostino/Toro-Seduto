@@ -1,7 +1,8 @@
 # Who runs when, on which model, with which budget. CAPO reads this; code enforces it.
-# Default = zero cost: local open models via Ollama. Cloud providers are opt-in per person.
+# Default = zero cost: free cloud models (OpenRouter ":free" pool, then Gemini free tier), local Ollama as last resort.
 llm:
   daily_budget_usd: 1.00          # paid providers stop for the day when reached (then fallback)
+  max_tokens_default: 4000        # per reply, reasoning included: agents answer in a few hundred tokens
   providers:
     ollama:
       type: ollama
@@ -13,10 +14,36 @@ llm:
       base_url: https://openrouter.ai/api/v1
       key_name: openai_compat      # `toro llm set-key openai_compat`
       # price_per_mtok: [0.0, 0.0] # set for paid models so the budget guard can count
+    gemini:
+      type: openai_compatible      # Google AI Studio free tier, OpenAI-compatible endpoint
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai
+      key_name: gemini             # `toro llm set-key gemini` or GEMINI_API_KEY in .env
+      free: true                   # free tier: not counted against daily_budget_usd
+      json_response_format: true
+    openrouter:
+      type: openai_compatible
+      base_url: https://openrouter.ai/api/v1
+      key_name: openrouter         # `toro llm set-key openrouter` or OPENROUTER_API_KEY in .env
+      timeout_s: 60                # a free model slower than this is skipped (next one tried)
+      reasoning_effort: low        # free reasoning models otherwise think for minutes or run out of tokens
+      free_pool:                   # model "free:*" = rotate over every free model (`toro llm free-models`)
+        max_tries: 3               # models tried per call before falling back (3 x 60s < 240s dossier budget)
+        cache_hours: 24
+        exclude: ["1.7b", "toolcall"]   # substrings of model ids to skip (too small / not chat models)
+      # ":free" models are never counted against the budget; any other model is counted as paid.
   tiers:
-    fast:   {provider: ollama, model: "qwen3:8b"}
-    strong: {provider: ollama, model: "qwen3:14b"}
+    # Free cloud models first (no download), then Gemini, then local Ollama if installed.
+    # Free tiers may log or train on inputs: dossiers never contain account data (toro/agents/dossier.py).
+    fast:
+      provider: openrouter
+      model: "free:*"
+      fallbacks: [{provider: gemini, model: "gemini-2.5-flash-lite"}, {provider: ollama, model: "qwen3:8b"}]
+    strong:
+      provider: openrouter
+      model: "free:*"
+      fallbacks: [{provider: gemini, model: "gemini-2.5-flash"}, {provider: ollama, model: "qwen3:14b"}]
     embeddings: {provider: ollama, model: nomic-embed-text}
+  agent_routing: {}               # optional per-agent override, e.g. NEWS: {provider: openrouter, model: "free:llama"}
   # Example: Claude for the judgement tier, local model if no key / budget reached / API down
   # strong: {provider: anthropic, model: claude-opus-5-5, effort: medium,
   #          fallback: {provider: ollama, model: "qwen3:14b"}}
@@ -29,9 +56,13 @@ phase: mvp
 active_llm_agents: [NEWS, DERIV, RISK]
 code_only_in_mvp: [CAPO, AUDITOR, DATA_QA, SENTINEL]   # their rules implemented deterministically
 evaluation_mode: shadow   # shadow: verdicts recorded, not applied | live: verdicts applied
+agents_enabled: true      # `toro run` asks the agents about every entry the code gate allows (--no-agents to skip)
+agents:
+  fetch_evidence: true    # free sources, no key: GDELT news, Binance/Bybit funding+OI, Deribit DVOL
+  news_queries: {}        # override per symbol, GDELT syntax, e.g. XAUUSD: '("gold price" OR bullion)'
 
 dossier_budget:
-  max_wall_seconds: 180   # timeout → VETO "incomplete dossier"
+  max_wall_seconds: 240   # timeout → VETO "incomplete dossier"
   max_llm_calls: 14
   max_input_tokens: 120000
   max_output_tokens: 6000

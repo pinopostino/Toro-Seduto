@@ -16,8 +16,11 @@ e registra ogni decisione. Di default **non invia ordini**.
    sempre controllare perché è stata presa.
 4. Gli agenti basati su modelli di linguaggio (LLM) sono pensati come filtri
    ulteriori: leggono notizie e dati, e possono solo ridurre o bloccare un
-   trade. **Oggi non sono collegati al motore**: i loro prompt esistono nel
-   repo, ma `toro run` gira senza di loro.
+   trade. Nella prima versione sono attivi NEWS, DERIV e RISK, in **modalità
+   ombra**: `toro run` chiede il loro parere su ogni ingresso approvato dal
+   codice e lo registra, ma non cambia l'ordine. Usano modelli gratuiti in
+   cloud (OpenRouter, poi Gemini, poi Ollama se installato): vedi
+   [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md).
 
 In altre parole: i numeri importanti li calcola il codice deterministico, non
 un modello di linguaggio. Il modello può aggiungere un parere, non può
@@ -119,6 +122,9 @@ Il progetto raccoglie libri e paper gratuiti in un database consultabile
 | `toro llm set-key` | Salva una chiave API nel portachiavi del sistema operativo |
 | `toro llm delete-key` | Rimuove una chiave salvata |
 | `toro llm test` | Invia una richiesta di prova e mostra modello, token, costo e tempo |
+| `toro llm free-models` | Elenca i modelli gratuiti di OpenRouter usati a rotazione dagli agenti |
+| `toro agents list` | Agenti attivi e catena di modelli di ciascuno |
+| `toro agents test` | Fa girare gli agenti su un dossier di prova (senza MT5, nessun ordine) |
 
 `toro mcp` avvia il server MCP per Claude Code/OpenCode: serve a collegare
 questi strumenti al progetto, non va lanciato a mano.
@@ -146,7 +152,10 @@ Cosa c'è già:
 - backtester (`toro backtest`) collegato allo storico scaricato da MT5;
 - controlli anti-errore sui dati e regole di decisione degli agenti scritte in
   codice (`toro/guards/`), con i relativi test;
-- conoscenza bibliografica interrogabile (`toro kg ...`).
+- conoscenza bibliografica interrogabile (`toro kg ...`);
+- agenti NEWS, DERIV e RISK collegati a `toro run` in modalità ombra, con prove
+  da fonti gratuite (GDELT, Binance/Bybit, Deribit), AUDITOR e CAPO in codice;
+  ogni dossier è salvato in `data/dossiers/`.
 
 Cosa manca ancora:
 
@@ -154,7 +163,8 @@ Cosa manca ancora:
 - il collegamento delle guardie e dei gate statistici ai comandi `run` e
   `backtest` — i difetti noti e l'ordine dei lavori sono elencati in
   [docs/reviews/2026-12-12-guards-validation-review.md](docs/reviews/2026-12-12-guards-validation-review.md);
-- gli agenti LLM attivi nel percorso di decisione (per ora sono solo prompt).
+- la valutazione degli agenti in modalità ombra (servono settimane di dossier
+  prima di decidere se applicare i loro verdetti) e gli altri 16 agenti.
 
 La roadmap è in [PLAN.md](PLAN.md). Le scelte di architettura sono in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e nelle ADR in `docs/adr/`.

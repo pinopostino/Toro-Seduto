@@ -13,6 +13,7 @@ ENV_FALLBACK = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai_compat": "TORO_OPENAI_COMPAT_API_KEY",
 }
+# Any other key_name `foo` is also read from FOO_API_KEY (e.g. OPENROUTER_API_KEY, GEMINI_API_KEY).
 
 
 def set_key(provider: str, value: str) -> None:
@@ -35,9 +36,9 @@ def get_key(provider: str) -> tuple[str | None, str]:
         value = None
     if value:
         return value, "keyring"
-    env = ENV_FALLBACK.get(provider)
-    if env and os.environ.get(env):
-        return os.environ[env], "env"
+    for env in (ENV_FALLBACK.get(provider), f"{provider.upper()}_API_KEY"):
+        if env and os.environ.get(env):
+            return os.environ[env], "env"
     return None, "none"
 
 

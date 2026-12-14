@@ -1,4 +1,4 @@
-"""Engine runner: one pass per closed H4 bar. Agents are OFF in this version.
+"""Engine runner: one pass per closed H4 bar. Agents review allowed entries when `review_fn` is given.
 
 Modes:
   dry-run  read market and account, decide, journal, send NOTHING (works with the investor password)
@@ -8,7 +8,9 @@ Policy:
   - enter only on the bar where the strategy opens a trade (no late entries after downtime);
   - exit when the strategy is flat; otherwise keep the server-side stop at the strategy's stop,
     tightening only;
-  - every symbol/bar is processed once (restart-safe); every decision is journaled.
+  - every symbol/bar is processed once (restart-safe); every decision is journaled;
+  - agents (toro.agents.review_entry) see only entries the code gate already allowed. In shadow mode their
+    verdict is journaled and the order is unchanged; in live mode VETO/DELAY skip it and REDUCE shrinks it.
 """
 from __future__ import annotations
 
@@ -58,7 +60,8 @@ def _risk_of(pos: dict, spec: dict) -> float:
 
 
 def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
-             state: RiskState | None = None, cfgs: tuple | None = None, signal_fn=tsmom_vt_signals) -> list[dict]:
+             state: RiskState | None = None, cfgs: tuple | None = None, signal_fn=tsmom_vt_signals,
+             review_fn=None) -> list[dict]:
     assert mode in ("dry-run", "demo")
     now_utc = now_utc or datetime.now(timezone.utc).replace(tzinfo=None)
     risk, strategy, broker = cfgs or load_cfgs()
@@ -175,6 +178,28 @@ def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
                                now_utc=now_utc)
             info = dict(symbol=name, bar=bar, side=side, lots=lots, price=price, stop=stop,
                         risk_pct=round(risk_cash / equity * 100, 3), spread_pts=round(spread_pts, 1))
+            if gate.allowed and review_fn is not None:
+                agents = _review(review_fn, canonical, bar, side, price, stop, risk_cash / equity * 100, d1, spec,
+                                 gate, risk, edge["id"], now_utc, state, positions, open_risk, equity,
+                                 margin_after, spread_pts, median_spread, gov)
+                info["agents"] = agents
+                if agents.get("apply"):
+                    verdict, factor = agents["verdict"], float(agents["final_size"])
+                    if verdict == "VETO" or verdict.startswith("DELAY(") or factor <= 0:
+                        log(action="blocked_by_agents", **info)
+                        state.last_bar[name] = bar
+                        continue
+                    if factor < 1.0:
+                        lots = risk_to_lots(equity, risk_pct * factor, price, stop, spec["tick_size"],
+                                            spec["tick_value_loss"], spec["volume_min"], spec["volume_step"],
+                                            spec["volume_max"])
+                        if lots <= 0:
+                            log(action="blocked_by_agents", reason="reduced size below broker minimum lot", **info)
+                            state.last_bar[name] = bar
+                            continue
+                        risk_cash = abs(price - stop) / spec["tick_size"] * spec["tick_value_loss"] * lots
+                        request = adapter.build_entry(name, spec, side, lots, stop, magic, comment)
+                        info.update(lots=lots, risk_pct=round(risk_cash / equity * 100, 3))
             if not gate.allowed:
                 log(action="blocked", reasons=gate.reasons, **info)
             elif mode == "dry-run":
@@ -198,11 +223,29 @@ def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
     return decisions
 
 
-def run_loop(client: MT5Client, mode: str, interval_s: int = 60) -> None:
+def _review(review_fn, canonical, bar, side, price, stop, risk_pct, d1, spec, gate, risk, edge_id, now_utc,
+            state, positions, open_risk, equity, margin_after, spread_pts, median_spread, gov) -> dict:
+    """Agents never break the engine: any failure is journaled and the code decision stands."""
+    cooldown = bool(state.losses_cooldown_until and state.losses_cooldown_until > now_utc.isoformat())
+    portfolio = {"n_positions": len(positions),
+                 "open_risk_pct": open_risk / equity * 100 if math.isfinite(open_risk) else None,
+                 "margin_level_after_pct": margin_after,
+                 "spread_ratio": round(spread_pts / median_spread, 2) if median_spread else None,
+                 "governor_multiplier": gov, "trades_today": state.trades_today,
+                 "consecutive_losses": state.consecutive_losses, "cooldown_active": cooldown}
+    try:
+        return review_fn(dict(symbol=canonical, bar=bar, side=side, price=price, stop=stop, risk_pct=risk_pct,
+                              d1=d1, spec=spec, gate_allowed=True, gate_reasons=list(gate.reasons),
+                              portfolio=portfolio, risk_cfg=risk, edge_id=edge_id, asof=now_utc))
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"{e.__class__.__name__}: {e}"[:300], "apply": False}
+
+
+def run_loop(client: MT5Client, mode: str, interval_s: int = 60, review_fn=None) -> None:
     """Check every `interval_s`; act when a new H4 bar has closed (run_once is idempotent per bar)."""
     while True:
         try:
-            run_once(client, mode)
+            run_once(client, mode, review_fn=review_fn)
         except RefuseToTrade:
             raise
         except Exception as e:  # keep the loop alive; risk gate counts API errors

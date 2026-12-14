@@ -61,7 +61,7 @@ def run(connect_mt5: bool = False) -> list[tuple[str, str, str]]:
             models = [m["name"] for m in json.load(r).get("models", [])]
         add(OK if models else WARN, "Ollama", ", ".join(models) or "running, no models: toro models pull")
     except OSError:
-        add(WARN, "Ollama", f"not reachable at {host} (needed for agents, not for MT5 checks)")
+        add(WARN, "Ollama", f"not reachable at {host} (optional: local fallback for the agents)")
 
     try:
         from toro.llm.client import load_config
@@ -76,6 +76,16 @@ def run(connect_mt5: bool = False) -> list[tuple[str, str, str]]:
             else:
                 add(OK, "Anthropic credentials", "OS credential store" if key else "using `ant auth login` profile if present")
         add(OK, "LLM tiers", ", ".join(f"{k}={v['provider']}:{v['model']}" for k, v in (cfg.get("tiers") or {}).items()))
+        from toro.llm.client import chain
+
+        used = {t["provider"] for v in (cfg.get("tiers") or {}).values() if "provider" in v for t in chain(v)}
+        for name in sorted(used):
+            pcfg = (cfg.get("providers") or {}).get(name) or {}
+            if pcfg.get("type") != "openai_compatible":
+                continue
+            key, origin = get_key(pcfg.get("key_name", name))
+            add(OK if key else WARN, f"LLM key {name}",
+                origin if key else f"missing: toro llm set-key {pcfg.get('key_name', name)}")
     except Exception as e:  # config problems are reported, not fatal
         add(FAIL, "LLM config", str(e)[:80])
 

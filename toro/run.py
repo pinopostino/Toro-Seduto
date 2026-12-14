@@ -57,6 +57,24 @@ def _risk_of(pos: dict, spec: dict) -> float:
     return ticks * spec["tick_value_loss"] * pos["volume"]
 
 
+def _agent_pass(*, name, bar, now_utc, side, entry, stop, lots, risk_pct, equity, open_risk,
+                margin_level, spread_pts, median_spread, gate, h4, spec, edge_id):
+    from toro import agents_runtime
+
+    cfg = agents_runtime.routing()
+    if agents_runtime.mode(cfg) == "off":
+        return None
+    dossier = agents_runtime.build_dossier(
+        symbol=name, bar=bar, now_utc=now_utc, side=side, entry=entry, stop=stop, lots=lots,
+        risk_pct=risk_pct, equity=equity,
+        open_risk_pct=open_risk / equity * 100 if equity else 0.0,
+        margin_level=margin_level, spread_points=spread_pts, median_spread=median_spread,
+        gate=gate, h4=h4, spec=spec, edge_id=edge_id)
+    result = agents_runtime.evaluate(dossier, cfg=cfg)
+    agents_runtime.journal_decision(dossier, result)
+    return result
+
+
 def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
              state: RiskState | None = None, cfgs: tuple | None = None, signal_fn=tsmom_vt_signals) -> list[dict]:
     assert mode in ("dry-run", "demo")
@@ -173,6 +191,29 @@ def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
                                median_spread_points=median_spread, margin_level_after=margin_after,
                                trade_allowed=acct["trade_allowed"] or mode == "dry-run", state=state, cfg=risk,
                                now_utc=now_utc)
+            agent = None
+            try:
+                agent = _agent_pass(name=name, bar=bar, now_utc=now_utc, side=side, entry=price, stop=stop,
+                                    lots=lots, risk_pct=risk_pct, equity=equity, open_risk=open_risk,
+                                    margin_level=margin_after, spread_pts=spread_pts, median_spread=median_spread,
+                                    gate=gate, h4=h4, spec=spec, edge_id=edge["id"])
+            except Exception as e:
+                log(action="warn", symbol=name, bar=bar, detail=f"agents unavailable: {type(e).__name__}: {e}")
+            if agent and agent["mode"] == "live":
+                verdict = agent["verdict"]
+                if verdict == "VETO" or verdict.startswith("DELAY("):
+                    gate.allowed = False
+                    gate.reasons.append(f"agents: {verdict}")
+                elif agent["factor"] < 1.0:
+                    lots = risk_to_lots(equity, risk_pct * agent["factor"], price, stop,
+                                       spec["tick_size"], spec["tick_value_loss"], spec["volume_min"],
+                                       spec["volume_step"], spec["volume_max"])
+                    if lots <= 0:
+                        gate.allowed = False
+                        gate.reasons.append("agents: size below broker minimum after reduction")
+                    else:
+                        risk_cash = abs(price - stop) / spec["tick_size"] * spec["tick_value_loss"] * lots
+                        request = adapter.build_entry(name, spec, side, lots, stop, magic, comment)
             info = dict(symbol=name, bar=bar, side=side, lots=lots, price=price, stop=stop,
                         risk_pct=round(risk_cash / equity * 100, 3), spread_pts=round(spread_pts, 1))
             if not gate.allowed:
@@ -192,6 +233,15 @@ def run_once(client: MT5Client, mode: str, now_utc: datetime | None = None,
                     log(action="error", detail=str(e), **info)
         else:
             log(action="hold", symbol=name, bar=bar, side=int(last["side"]))
+            try:
+                close = float(h4["close"].iloc[-1])
+                median_spread = float(h4["spread"].tail(120).median()) if "spread" in h4 else None
+                _agent_pass(name=name, bar=bar, now_utc=now_utc, side=0, entry=close, stop=None,
+                            lots=0.0, risk_pct=0.0, equity=equity, open_risk=0.0, margin_level=None,
+                            spread_pts=float(h4["spread"].iloc[-1]) if "spread" in h4 else 0.0,
+                            median_spread=median_spread, gate=None, h4=h4, spec=spec, edge_id=edge["id"])
+            except Exception as e:
+                log(action="warn", symbol=name, bar=bar, detail=f"agents unavailable: {type(e).__name__}: {e}")
         state.last_bar[name] = bar
 
     state.save()

@@ -12,10 +12,15 @@ llm:
       type: openai_compatible      # OpenRouter, Groq, Gemini (OpenAI mode), LM Studio, vLLM...
       base_url: https://openrouter.ai/api/v1
       key_name: openai_compat      # `toro llm set-key openai_compat`
-      # price_per_mtok: [0.0, 0.0] # set for paid models so the budget guard can count
+      price_per_mtok: [0.0, 0.0]   # modelli :free di OpenRouter
+    nvidia:
+      type: openai_compatible      # NVIDIA NIM (OpenAI-compatible endpoint)
+      base_url: https://integrate.api.nvidia.com/v1
+      key_name: nvidia             # `toro llm set-key nvidia`
   tiers:
-    fast:   {provider: ollama, model: "qwen3:8b"}
-    strong: {provider: ollama, model: "qwen3:14b"}
+    fast:   {provider: openai_compat, model: "nvidia/nemotron-3-ultra-550b-a55b:free", max_tokens: 1200, fallback: {provider: nvidia, model: "nvidia/nemotron-3-ultra-550b-a55b", max_tokens: 1200}}
+    strong: {provider: openai_compat, model: "nvidia/nemotron-3-ultra-550b-a55b:free", max_tokens: 1200, fallback: {provider: nvidia, model: "nvidia/nemotron-3-ultra-550b-a55b", max_tokens: 1200}}
+    nvidia: {provider: nvidia, model: "nvidia/nemotron-3-ultra-550b-a55b", max_tokens: 1200}
     embeddings: {provider: ollama, model: nomic-embed-text}
   # Example: Claude for the judgement tier, local model if no key / budget reached / API down
   # strong: {provider: anthropic, model: claude-opus-5-5, effort: medium,
@@ -28,7 +33,7 @@ prompt_cache: [agents/CORE.md, knowledge/RULES.md]   # shared prefix, reused acr
 phase: mvp
 active_llm_agents: [NEWS, DERIV, RISK]
 code_only_in_mvp: [CAPO, AUDITOR, DATA_QA, SENTINEL]   # their rules implemented deterministically
-evaluation_mode: shadow   # shadow: verdicts recorded, not applied | live: verdicts applied
+evaluation_mode: live     # shadow: verdicts recorded, not applied | live: verdicts applied (reduce-only)
 
 dossier_budget:
   max_wall_seconds: 180   # timeout → VETO "incomplete dossier"

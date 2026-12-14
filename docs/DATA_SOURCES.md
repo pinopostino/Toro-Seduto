@@ -60,3 +60,11 @@ Ultima revisione: 2026-12-11.
 
 ## Storage e calcolo
 DuckDB (file locale, con estensioni full-text e vettoriale), Python, Docker, GitHub Actions per la CI. Tutto gratuito.
+
+## Come gli agenti evitano di essere bloccati (implementato in `toro/net.py` e `toro/agents/evidence.py`)
+- **Più fonti indipendenti per ogni esigenza.** Notizie: RSS di Fed, BCE e BoJ (T1), RSS di CoinDesk, Cointelegraph, Decrypt, FXStreet, OilPrice, MarketWatch, CNBC, ricerca Google News RSS e GDELT. Derivati crypto: Binance, poi Bybit, poi OKX; volatilità implicita da Deribit. Se un sito blocca, si perde una fonte, non le prove.
+- **Cache su disco** (`data/cache/http/`, 15-30 minuti): la stessa pagina non viene scaricata due volte di fila.
+- **Ritmo per sito:** al massimo una richiesta ogni 6 secondi a GDELT, ogni 2 secondi a Google News.
+- **Nuovi tentativi** su 429/5xx rispettando `Retry-After`; se il sito continua a rifiutare, si usa l'ultima copia buona (fino a 6 ore), segnata come vecchia.
+- **Stessa notizia da più fonti = una sola prova**, tenendo la fonte più autorevole (T1, poi T2 come Reuters, Bloomberg, WSJ).
+

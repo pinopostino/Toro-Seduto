@@ -45,7 +45,7 @@ def _market(d1: pd.DataFrame, side: int, price: float, stop: float, risk_pct: fl
 def entry_dossier(*, symbol: str, bar: str, side: int, price: float, stop: float, risk_pct: float,
                   d1: pd.DataFrame, spec: dict, gate_allowed: bool, gate_reasons: list, portfolio: dict,
                   risk_cfg: dict, edge_id: str, asof: datetime, fetch: bool = True,
-                  news_queries: dict | None = None, get=None) -> dict:
+                  news_cfg: dict | None = None, fetchers: dict | None = None) -> dict:
     """`symbol` is the canonical name (BTCUSD, EURUSD...), never the broker's suffixed one."""
     if asof.tzinfo is None:
         asof = asof.replace(tzinfo=timezone.utc)
@@ -84,9 +84,9 @@ def entry_dossier(*, symbol: str, bar: str, side: int, price: float, stop: float
     items = [signal_ev, market_ev, risk_ev, ev.swap(spec, asof)]
 
     if fetch:
-        kw = {"get": get} if get else {}
-        news, n1 = ev.news_gdelt(symbol, asof, queries=news_queries, **kw)
-        deriv, n2 = ev.deriv_crypto(symbol, asof, **kw)
+        f = fetchers or {}
+        news, n1 = ev.news(symbol, asof, cfg=news_cfg, **({"fetch": f["news"]} if "news" in f else {}))
+        deriv, n2 = ev.deriv_crypto(symbol, asof, **({"get": f["deriv"]} if "deriv" in f else {}))
         items += news + deriv
         notes += n1 + n2
     else:

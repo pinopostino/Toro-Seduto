@@ -14,7 +14,7 @@ def review_entry(ctx: dict, routing: dict | None = None) -> dict:
     routing = routing or load_routing()
     agents_cfg = routing.get("agents") or {}
     dossier = entry_dossier(**ctx, fetch=agents_cfg.get("fetch_evidence", True),
-                            news_queries=agents_cfg.get("news_queries"))
+                            news_cfg=agents_cfg.get("news"))
     out = summary(review(dossier, routing))
     out["apply"] = routing.get("evaluation_mode", "shadow") == "live"
     return out

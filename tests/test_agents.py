@@ -97,12 +97,77 @@ def test_untrusted_injection_is_quarantined():
     assert item["quarantined"] is True
 
 
-def test_news_point_in_time():
-    data = {"articles": [
-        {"title": "Old", "seendate": "20261213T100000Z", "domain": "a.com", "url": "u1"},
-        {"title": "Future", "seendate": "20261215T100000Z", "domain": "b.com", "url": "u2"}]}
-    items, _ = ev.news_gdelt("BTCUSD", ASOF, get=lambda url: data)
-    assert [i["payload"]["headline"] for i in items] == ["Old"]
+RSS = """<?xml version="1.0"?><rss><channel>
+<item><title>Bitcoin slides as ETF outflows grow</title><link>https://x.com/1</link>
+<pubDate>Sun, 13 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>Gold steady</title><link>https://x.com/2</link><pubDate>Sun, 13 Dec 2026 11:00:00 GMT</pubDate></item>
+<item><title>Bitcoin future headline</title><link>https://x.com/3</link><pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate></item>
+</channel></rss>"""
+GOOGLE = """<rss><channel><item><title>Bitcoin slides as ETF outflows grow - Reuters</title><link>g1</link>
+<pubDate>Sun, 13 Dec 2026 12:00:00 GMT</pubDate><source url="https://www.reuters.com">Reuters</source></item>
+<item><title>Crypto miners expand - Some Blog</title><link>g2</link><pubDate>Sun, 13 Dec 2026 09:00:00 GMT</pubDate>
+<source url="https://someblog.io">Some Blog</source></item></channel></rss>"""
+
+
+def _fetch_fake(blocked=()):
+    from toro import net
+
+    def fetch(url, **kw):
+        if any(b in url for b in blocked):
+            raise net.FetchError("HTTP 429")
+        if "news.google.com" in url:
+            return net.Response(GOOGLE)
+        if "gdeltproject" in url:
+            return net.Response(json.dumps({"articles": []}))
+        if "federalreserve" in url:   # central-bank feeds are not keyword-filtered
+            return net.Response("<rss><channel></channel></rss>")
+        return net.Response(RSS)
+    return fetch
+
+
+def test_news_merges_sources_dedupes_and_is_point_in_time():
+    items, notes = ev.news("BTCUSD", ASOF, fetch=_fetch_fake())
+    heads = [i["payload"]["headline"] for i in items]
+    assert "Bitcoin future headline" not in heads            # after asof
+    assert "Gold steady" not in heads                        # keyword filter on media feeds
+    assert sum("ETF outflows" in h for h in heads) == 1      # same story from 2 sources = 1
+    assert items[0]["payload"]["tier_hint"] in ("T1", "T2")  # primary sources first
+
+
+def test_news_survives_blocked_sources():
+    items, notes = ev.news("BTCUSD", ASOF, fetch=_fetch_fake(blocked=("gdeltproject", "coindesk", "google")))
+    assert items and any("GDELT unavailable" in n for n in notes)
+
+
+def test_net_returns_last_good_copy_when_blocked(tmp_path, monkeypatch):
+    import urllib.error
+
+    from toro import net
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net.time, "sleep", lambda s: None)
+    url = "https://example.org/feed"
+    net._write_cache(url, "old copy")
+    cached_path = net._cache_path(url)
+    data = json.loads(cached_path.read_text())
+    data["fetched"] -= 3600       # expired for ttl, still within max_stale
+    cached_path.write_text(json.dumps(data))
+
+    def blocked(*a, **k):
+        raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+    monkeypatch.setattr(net.urllib.request, "urlopen", blocked)
+    r = net.get(url, ttl_s=60, retries=1)
+    assert r.text == "old copy" and r.stale
+
+
+def test_pool_rotates_and_skips_failing(tmp_path):
+    from toro.llm.client import ordered
+    from toro.llm.providers import health_record
+    target = {"pool": [{"provider": "a", "model": "1"}, {"provider": "b", "model": "2"}, {"provider": "c", "model": "3"}],
+              "fallbacks": [{"provider": "paid", "model": "x"}]}
+    h = tmp_path / "h.json"
+    assert [t["provider"] for t in ordered(target, 1, health_path=h)] == ["b", "c", "a", "paid"]
+    health_record("b:2", False, 1.0, "HTTP 429", path=h)
+    assert [t["provider"] for t in ordered(target, 1, health_path=h)] == ["c", "a", "b", "paid"]
 
 
 def test_extract_json_variants():

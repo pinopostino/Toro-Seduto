@@ -385,23 +385,26 @@ def llm_status() -> None:
     from toro.llm.client import load_config
     from toro.llm.secrets import get_key, masked
 
-    cfg = load_config()
-    table = Table("Tier", "Provider", "Model", "Fallback", "Credentials")
-    for tier, target in (cfg.get("tiers") or {}).items():
-        pname = target["provider"]
-        ptype = (cfg.get("providers") or {}).get(pname, {}).get("type", "?")
-        if ptype == "ollama":
-            cred = "local, none needed"
-        elif ptype == "anthropic":
-            key, origin = get_key("anthropic")
-            cred = f"{origin}: {masked(key)}" if key else "ant auth login profile, if any"
-        else:
-            key, origin = get_key((cfg["providers"][pname]).get("key_name", pname))
-            cred = f"{origin}: {masked(key)}"
-        from toro.llm.client import chain
+    from toro.llm.client import chain
 
-        fbs = chain(target)[1:]
-        table.add_row(tier, pname, target["model"], " -> ".join(f"{f['provider']}:{f['model']}" for f in fbs) or "-", cred)
+    cfg = load_config()
+    table = Table("Tier", "Order", "Provider", "Model", "Credentials")
+    for tier, target in (cfg.get("tiers") or {}).items():
+        n_pool = len(target.get("pool") or [target])
+        for i, t in enumerate(chain(target)):
+            pname = t["provider"]
+            pcfg = (cfg.get("providers") or {}).get(pname, {})
+            ptype = pcfg.get("type", "?")
+            if ptype == "ollama":
+                cred = "local, none needed"
+            elif ptype == "anthropic":
+                key, origin = get_key("anthropic")
+                cred = f"{origin}: {masked(key)}" if key else "ant auth login profile, if any"
+            else:
+                key, origin = get_key(pcfg.get("key_name", pname))
+                cred = f"{origin}: {masked(key)}" if key else f"[yellow]missing[/]: toro llm set-key {pcfg.get('key_name', pname)}"
+            order = "pool" if i < n_pool else "fallback"
+            table.add_row(tier if i == 0 else "", order, pname, t["model"], cred)
     console.print(table)
     console.print(f"Spent today: ${budget.spent_today():.4f} of ${cfg.get('daily_budget_usd', 0):.2f}")
 
@@ -523,7 +526,7 @@ def agents_test(symbol: str = typer.Option("BTCUSD", help="Canonical symbol (new
                             portfolio={"n_positions": 1, "open_risk_pct": 0.5, "margin_level_after_pct": 2500,
                                        "spread_ratio": 1.1, "governor_multiplier": 1.0, "trades_today": 0,
                                        "consecutive_losses": 0, "cooldown_active": False},
-                            fetch=not offline, news_queries=(routing.get("agents") or {}).get("news_queries"))
+                            fetch=not offline, news_cfg=(routing.get("agents") or {}).get("news"))
     dossier["dossier_id"] = "TEST-" + dossier["dossier_id"]
     dossier["notes"].insert(0, "TEST DOSSIER: synthetic prices and portfolio")
     n_ev = {t: sum(e["type"] == t for e in dossier["evidence"]) for t in {e["type"] for e in dossier["evidence"]}}

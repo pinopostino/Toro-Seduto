@@ -258,9 +258,32 @@ class OpenAICompatible:
         return text, {"input": usage.get("prompt_tokens", 0), "output": usage.get("completion_tokens", 0),
                       "served_model": data.get("model") or model}
 
+    def pick(self, key: str | None, spec: str) -> str:
+        """"pick:a,b,c" -> the first model id offered by this provider that contains a, else b, else c.
+
+        Model names change often (new versions, retirements): we ask the provider's /models list
+        (cached 24h) instead of hard-coding ids that break when renamed.
+        """
+        from toro import net
+
+        prefs = [x.strip().lower() for x in spec.split(":", 1)[1].split(",") if x.strip()]
+        try:
+            data = net.get_json(f"{self.base_url}/models", ttl_s=86400, max_stale_s=7 * 86400, retries=1,
+                                headers={"Authorization": f"Bearer {key}"} if key else None)
+        except (net.FetchError, ValueError) as e:
+            raise ProviderUnavailable(f"cannot list models at {self.base_url}: {e}") from None
+        ids = [str(m.get("id", "")) for m in (data.get("data") or []) if m.get("active", True) is not False]
+        for pref in prefs:
+            for mid in ids:
+                if pref in mid.lower():
+                    return mid.removeprefix("models/")  # Gemini lists "models/<id>"
+        raise ProviderUnavailable(f"none of {prefs} offered at {self.base_url}")
+
     def complete(self, model: str, system: str, user: str, *, json_mode: bool, max_tokens: int, effort: str,
                  rotate: int = 0, **_):
         key = self._key()
+        if model.startswith("pick:"):
+            model = self.pick(key, model)
         if not model.startswith("free:"):
             return self._one(key, model, system, user, json_mode, max_tokens)
         pool = self.cfg.get("free_pool") or {}
